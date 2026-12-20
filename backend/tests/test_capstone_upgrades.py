@@ -29,14 +29,17 @@ def env_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DEMO_ACCESS_CODE", "test-demo-key")
     monkeypatch.setenv("SESSION_SECRET", "test-session-secret-xyz")
     monkeypatch.setenv("EMBEDDING_PROVIDER", "hashing")
+    monkeypatch.setenv("VECTOR_STORE_BACKEND", "sqlite")
+    monkeypatch.setenv("CACHE_BACKEND", "sqlite")
     monkeypatch.setenv("LANGSMITH_TRACING", "false")
     monkeypatch.setenv("RATE_LIMIT_LOGIN_RPM", "5")
     monkeypatch.setenv("RATE_LIMIT_AI_RPM", "20")
     monkeypatch.setenv("DAILY_LLM_CALL_CAP", "150")
+    db_path = tmp_path / "test_capstone.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
     get_settings.cache_clear()
     reset_embedding_provider()
 
-    db_path = tmp_path / "test_capstone.db"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
@@ -226,7 +229,7 @@ def test_copilot_cache_invalidation_multiturn_guardrails_and_cost_tracker(env_se
     llm_calls = {"count": 0}
 
     class FakeLLM:
-        def chat(self, messages, temperature=0.0, max_tokens=1600, json_mode=False):
+        def chat_lcel(self, prompt, variables, temperature=0.0, max_tokens=1600, json_mode=False):
             llm_calls["count"] += 1
             if json_mode:
                 content = json.dumps({

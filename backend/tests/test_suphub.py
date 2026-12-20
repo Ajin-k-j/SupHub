@@ -16,10 +16,14 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DEMO_ACCESS_CODE", "test-demo-key")
     monkeypatch.setenv("SESSION_SECRET", "test-session-secret-12345")
     monkeypatch.setenv("EMBEDDING_PROVIDER", "hashing")
+    monkeypatch.setenv("VECTOR_STORE_BACKEND", "sqlite")
+    monkeypatch.setenv("CACHE_BACKEND", "sqlite")
+    monkeypatch.setenv("LANGSMITH_TRACING", "false")
+    db_path = tmp_path / "test_suphub.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
     get_settings.cache_clear()
     reset_embedding_provider()
 
-    db_path = tmp_path / "test_suphub.db"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)

@@ -4,6 +4,7 @@ import json
 import logging
 import time
 import uuid
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 import numpy as np
@@ -54,6 +55,23 @@ Rules:
 2. Cite sources inline using [Ticket #REF], [SOP: TITLE], or [Event: TITLE].
 3. If the user asks about something unrelated to support/operations or not covered by the context, clearly state that it is out of scope or not found in the ticket context.
 4. Keep answers concise and actionable. Do not fabricate facts or credentials."""
+
+
+_COPILOT_PROMPT_TEMPLATE = ChatPromptTemplate.from_messages(
+    [
+        ("system", _COPILOT_SYSTEM_PROMPT),
+        ("human", "{ticket_and_context}"),
+    ]
+)
+
+_CHAT_PROMPT_TEMPLATE = ChatPromptTemplate.from_messages(
+    [
+        ("system", _CHAT_SYSTEM_PROMPT),
+        ("human", "{ticket_and_context}"),
+        MessagesPlaceholder(variable_name="history"),
+        ("human", "Question: {question}"),
+    ]
+)
 
 
 class CopilotStructuredOutput(BaseModel):
@@ -255,6 +273,7 @@ def run_ticket_copilot(
                 "cost_actual_usd": 0.0,
                 "cost_shadow_usd": 0.0,
                 "embedding_tokens": embed_tokens,
+                "is_estimated": False,
                 "latency_ms": latency_ms,
                 "pii_redacted": sum(pii_counts.values()),
             }
@@ -296,11 +315,9 @@ def run_ticket_copilot(
 
     llm = get_llm()
     user_prompt = f"{ticket_text}\n{context_text}"
-    llm_res = llm.chat(
-        messages=[
-            {"role": "system", "content": _COPILOT_SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
+    llm_res = llm.chat_lcel(
+        prompt=_COPILOT_PROMPT_TEMPLATE,
+        variables={"ticket_and_context": user_prompt},
         temperature=0.0,
         max_tokens=settings.LLM_MAX_TOKENS,
         json_mode=True,
@@ -481,7 +498,17 @@ def run_ticket_copilot_chat(
             latency_ms = int((time.perf_counter() - t0) * 1000)
             cached_data = json.loads(exact_row.response_json)
             trace_id = _attach_trace_metadata(
-                {"session_id": session_id, "outcome": "exact_hit", "cache_status": "EXACT HIT", "latency_ms": latency_ms}
+                {
+                    "session_id": session_id,
+                    "outcome": "exact_hit",
+                    "cache_status": "EXACT HIT",
+                    "cost_actual_usd": 0.0,
+                    "cost_shadow_usd": 0.0,
+                    "embedding_tokens": 0,
+                    "is_estimated": False,
+                    "latency_ms": latency_ms,
+                    "pii_redacted": sum(pii_counts.values()),
+                }
             )
             record_usage(
                 db,
@@ -548,8 +575,12 @@ def run_ticket_copilot_chat(
                     "outcome": "semantic_hit",
                     "cache_status": "SEMANTIC HIT",
                     "cache_similarity": round(best_sim, 4),
+                    "cost_actual_usd": 0.0,
+                    "cost_shadow_usd": 0.0,
                     "embedding_tokens": embed_tokens,
+                    "is_estimated": True,
                     "latency_ms": latency_ms,
+                    "pii_redacted": sum(pii_counts.values()),
                 }
             )
             record_usage(
@@ -590,17 +621,16 @@ def run_ticket_copilot_chat(
     allowed_refs.add(ticket.reference)
     allowed_refs.add(f"#{ticket.reference}")
 
-    messages = [
-        {"role": "system", "content": _CHAT_SYSTEM_PROMPT},
-        {"role": "user", "content": f"{ticket_text}\n{context_text}"},
-    ]
-    for turn in redacted_history:
-        messages.append({"role": turn["role"], "content": turn["content"]})
-    messages.append({"role": "user", "content": f"Question: {redacted_q}"})
+    history_tuples = [("human" if t["role"] == "user" else "ai", t["content"]) for t in redacted_history]
 
     llm = get_llm()
-    llm_res = llm.chat(
-        messages=messages,
+    llm_res = llm.chat_lcel(
+        prompt=_CHAT_PROMPT_TEMPLATE,
+        variables={
+            "ticket_and_context": f"{ticket_text}\n{context_text}",
+            "history": history_tuples,
+            "question": redacted_q,
+        },
         temperature=0.0,
         max_tokens=settings.LLM_MAX_TOKENS,
         json_mode=False,
@@ -631,6 +661,7 @@ def run_ticket_copilot_chat(
             "embedding_tokens": embed_tokens,
             "is_estimated": llm_res.is_estimated,
             "latency_ms": latency_ms,
+            "pii_redacted": sum(pii_counts.values()) + out_report.pii_redacted_in_output,
         }
     )
 

@@ -30,6 +30,7 @@ router = APIRouter(
     tags=["tickets"],
     dependencies=[Depends(require_roles("engineer", "admin"))],
 )
+# Note: Ticket routes stay thin — orchestration is delegated to copilot.py, indexer.py, and vector_store.py.
 
 
 @router.post(

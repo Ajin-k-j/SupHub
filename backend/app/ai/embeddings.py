@@ -95,7 +95,8 @@ class CloudflareEmbeddingProvider(EmbeddingProvider):
         self._dim = dim
         self._pooling = pooling or "cls"
         self._batch_size = max(1, min(100, batch_size))
-        self._max_chars = max_chars_per_text
+        self._max_chars = min(max_chars_per_text, 1400)
+        self._max_words = 350
         self._timeout = timeout
         self._max_retries = max_retries
         self._client = http_client
@@ -158,7 +159,17 @@ class CloudflareEmbeddingProvider(EmbeddingProvider):
                 pooling=self._pooling,
             )
 
-        safe_texts = [(t or "")[: self._max_chars] if (t or "").strip() else " " for t in texts]
+        def _safe_truncate(raw_text: str) -> str:
+            t = (raw_text or "").strip()
+            if not t:
+                return " "
+            t = t[: self._max_chars]
+            words = t.split()
+            if len(words) > self._max_words:
+                t = " ".join(words[: self._max_words])
+            return t
+
+        safe_texts = [_safe_truncate(t) for t in texts]
         all_vecs: list[np.ndarray] = []
         total_tokens = 0
         any_estimated = False

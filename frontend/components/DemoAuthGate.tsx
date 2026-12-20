@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 
@@ -11,17 +11,16 @@ export default function DemoAuthGate({ children }: { children: React.ReactNode }
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const checkSession = useCallback(async () => {
-    try {
-      const me = await api.authMe();
-      setStatus(me.authenticated ? "unlocked" : "locked");
-    } catch {
-      setStatus("locked");
-    }
-  }, []);
-
   useEffect(() => {
-    checkSession();
+    let active = true;
+    api
+      .authMe()
+      .then((me) => {
+        if (active) setStatus(me.authenticated ? "unlocked" : "locked");
+      })
+      .catch(() => {
+        if (active) setStatus("locked");
+      });
     const onUnauthorized = () => {
       setStatus("locked");
       setError("Session expired or unauthorized. Please enter your Demo Access Key.");
@@ -34,10 +33,11 @@ export default function DemoAuthGate({ children }: { children: React.ReactNode }
     window.addEventListener("suphub:unauthorized", onUnauthorized);
     window.addEventListener("suphub:logged-out", onLoggedOut);
     return () => {
+      active = false;
       window.removeEventListener("suphub:unauthorized", onUnauthorized);
       window.removeEventListener("suphub:logged-out", onLoggedOut);
     };
-  }, [checkSession]);
+  }, []);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();

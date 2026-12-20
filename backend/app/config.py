@@ -1,9 +1,9 @@
 from functools import lru_cache
 import json
 import secrets
-from typing import Any
+from typing import Annotated, Any
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(32)
 
@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./suphub_demo.db"
 
     # CORS (accepts comma-separated string or JSON list)
-    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     # Vector Store & Embeddings
     VECTOR_STORE_BACKEND: str = "sqlite"  # pgvector | sqlite

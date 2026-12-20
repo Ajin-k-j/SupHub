@@ -5,7 +5,13 @@ from app.ai.retriever import HybridRetriever
 from app.db.database import get_db
 from app.schemas import SearchMatch
 
-router = APIRouter(prefix="/api/search", tags=["search"])
+from app.security import rate_limit_dependency, require_roles
+
+router = APIRouter(
+    prefix="/api/search",
+    tags=["search"],
+    dependencies=[Depends(require_roles("engineer", "admin")), Depends(rate_limit_dependency("default"))],
+)
 
 
 @router.get("", response_model=list[SearchMatch])

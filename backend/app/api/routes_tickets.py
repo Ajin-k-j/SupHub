@@ -20,14 +20,25 @@ from app.schemas import (
 )
 from app.services.ifs_importer import IFSImportValidationError, parse_ifs_file
 
-router = APIRouter(prefix="/api/tickets", tags=["tickets"])
+from app.security import CurrentUser, rate_limit_dependency, require_roles
+
+router = APIRouter(
+    prefix="/api/tickets",
+    tags=["tickets"],
+    dependencies=[Depends(require_roles("engineer", "admin"))],
+)
 
 
-@router.post("/import", response_model=TicketImportResult)
+@router.post(
+    "/import",
+    response_model=TicketImportResult,
+    dependencies=[Depends(rate_limit_dependency("import"))],
+)
 async def import_ifs_tickets(
     file: UploadFile = File(...),
     import_mode: str = Form(default="SHIFT_START"),  # SHIFT_START | HANDOVER_REFRESH | HISTORICAL_DUMP
     db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(require_roles("engineer", "admin")),
 ):
     if import_mode not in {"SHIFT_START", "HANDOVER_REFRESH", "HISTORICAL_DUMP"}:
         raise HTTPException(status_code=400, detail="Invalid import_mode")
@@ -205,7 +216,7 @@ def list_tickets(
     return query.order_by(Ticket.updated_at.desc(), Ticket.id.desc()).limit(1000).all()
 
 
-@router.delete("/shift-active")
+@router.delete("/shift-active", dependencies=[Depends(require_roles("admin"))])
 def clear_shift_active_tickets(db: Session = Depends(get_db)):
     """
     Safely clear Home shift view:
@@ -244,7 +255,7 @@ def clear_shift_active_tickets(db: Session = Depends(get_db)):
     return {"deleted_tickets": deleted_count, "archived_tickets": archived_count}
 
 
-@router.delete("/all")
+@router.delete("/all", dependencies=[Depends(require_roles("admin"))])
 def clear_all_tickets(db: Session = Depends(get_db)):
     """Admin/demo utility: remove all tickets, investigation logs, import history, and ticket vectors."""
     db.query(VectorChunk).filter(VectorChunk.doc_type == "ticket").delete()

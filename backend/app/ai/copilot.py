@@ -4,6 +4,7 @@ import json
 import logging
 import time
 import uuid
+from langchain_core.messages import SystemMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
@@ -59,14 +60,14 @@ Rules:
 
 _COPILOT_PROMPT_TEMPLATE = ChatPromptTemplate.from_messages(
     [
-        ("system", _COPILOT_SYSTEM_PROMPT),
+        SystemMessage(content=_COPILOT_SYSTEM_PROMPT),
         ("human", "{ticket_and_context}"),
     ]
 )
 
 _CHAT_PROMPT_TEMPLATE = ChatPromptTemplate.from_messages(
     [
-        ("system", _CHAT_SYSTEM_PROMPT),
+        SystemMessage(content=_CHAT_SYSTEM_PROMPT),
         ("human", "{ticket_and_context}"),
         MessagesPlaceholder(variable_name="history"),
         ("human", "Question: {question}"),

@@ -1,0 +1,36 @@
+# Environment files
+.env
+.env.*
+!.env.example
+backend/.env*
+!backend/.env.example
+frontend/.env*
+!frontend/.env.example
+
+# Local client data & databases (NEVER commit)
+*.csv
+*.xlsx
+*.xlsm
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+
+# Python / Backend
+cache/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+cost_profile_report.json
+
+# Node / Frontend / Deployment
+node_modules/
+.next/
+out/
+dist/
+build/
+.vercel/
+*.log
+coverage/

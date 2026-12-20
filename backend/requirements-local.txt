@@ -1,0 +1,4 @@
+# Optional local-only dependencies (NOT for Vercel/cloud deployment due to >500MB size)
+-r requirements.txt
+fastembed>=0.3.6
+onnxruntime>=1.19.0

@@ -1,7 +1,10 @@
 from datetime import datetime
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.ai.copilot import run_ticket_copilot, run_ticket_copilot_chat
+from app.ai.guardrails import GuardrailViolationError
 from app.ai.indexer import index_ticket, index_tickets_batch, is_service_or_task, strip_html
 from app.ai.retriever import HybridRetriever
 from app.api.routes_shifts import get_or_create_active_shift
@@ -499,3 +502,59 @@ def get_ticket_hybrid_context(
         related_sops=related_sops,
         related_tickets=related_tickets,
     )
+
+
+class CopilotChatTurn(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=6000)
+
+
+class CopilotChatRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=6000)
+    chat_history: list[CopilotChatTurn] = Field(default_factory=list)
+
+
+@router.post(
+    "/{ticket_id}/ai-assist",
+    dependencies=[Depends(rate_limit_dependency("ai"))],
+)
+def ticket_ai_assist(
+    ticket_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(require_roles("engineer", "admin")),
+):
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    req_id = getattr(request.state, "request_id", "")
+    return run_ticket_copilot(db, ticket, user_id=current_user.id, request_id=req_id)
+
+
+@router.post(
+    "/{ticket_id}/ai-assist/chat",
+    dependencies=[Depends(rate_limit_dependency("ai"))],
+)
+def ticket_ai_assist_chat(
+    ticket_id: int,
+    payload: CopilotChatRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(require_roles("engineer", "admin")),
+):
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    req_id = getattr(request.state, "request_id", "")
+    history = [{"role": t.role, "content": t.content} for t in payload.chat_history]
+    try:
+        return run_ticket_copilot_chat(
+            db,
+            ticket,
+            question=payload.question,
+            chat_history=history,
+            user_id=current_user.id,
+            request_id=req_id,
+        )
+    except GuardrailViolationError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc

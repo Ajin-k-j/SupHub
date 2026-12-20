@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Ticket as TicketIcon } from "lucide-react";
+import { Search, Sparkles, Ticket as TicketIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Ticket } from "@/lib/types";
 import { TableSkeleton } from "./Skeletons";
+import TicketDrawer from "./TicketDrawer";
 
 interface AllTicketsViewProps {
   engineerName: string;
@@ -17,9 +17,9 @@ function isServiceOrTask(ref: string): boolean {
   return r.startsWith("T") || r.startsWith("S");
 }
 
-export default function AllTicketsView({}: AllTicketsViewProps) {
-  const router = useRouter();
+export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
@@ -164,10 +164,17 @@ export default function AllTicketsView({}: AllTicketsViewProps) {
                 {filtered.map((t) => (
                   <tr
                     key={t.id}
-                    onClick={() => router.push(`/tickets/${encodeURIComponent(t.reference)}`)}
+                    onClick={() => setSelectedTicketId(t.id)}
                     className="cursor-pointer hover:bg-slate-50 transition"
                   >
-                    <td className="p-3 font-mono font-semibold text-blue-700">#{t.reference}</td>
+                    <td className="p-3 font-mono font-semibold text-blue-700">
+                      <span className="inline-flex items-center gap-1.5">
+                        #{t.reference}
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-sans font-semibold">
+                          <Sparkles className="w-2.5 h-2.5" /> AI
+                        </span>
+                      </span>
+                    </td>
                     <td className="p-3">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
@@ -193,6 +200,17 @@ export default function AllTicketsView({}: AllTicketsViewProps) {
         )}
       </div>
 
+      {selectedTicketId !== null && (
+        <TicketDrawer
+          ticketId={selectedTicketId}
+          engineerName={engineerName}
+          onClose={() => setSelectedTicketId(null)}
+          onUpdated={async () => {
+            const fresh = await api.getTicket(selectedTicketId);
+            setTickets((prev) => prev.map((t) => (t.id === fresh.id ? fresh : t)));
+          }}
+        />
+      )}
     </div>
   );
 }

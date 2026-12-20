@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, ClipboardCopy, RefreshCw, Save, Upload, X } from "lucide-react";
+import { AlertCircle, Check, ClipboardCopy, RefreshCw, Save, Sparkles, Upload, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { HandoverPrepareResponse, HandoverRow, ShiftSession } from "@/lib/types";
 import ReferencePopup from "./ReferencePopup";
@@ -27,6 +27,44 @@ export default function HandoverModal({ shift, onClose, onFinalized }: HandoverM
   const [error, setError] = useState<string | null>(null);
   const [inspectTicketId, setInspectTicketId] = useState<number | null>(null);
   const [confirmedFreshData, setConfirmedFreshData] = useState(false);
+  const [aiDraftingId, setAiDraftingId] = useState<number | null>(null);
+  const [aiBulkDrafting, setAiBulkDrafting] = useState(false);
+
+  const handleAiDraftRow = async (ticketId: number) => {
+    setAiDraftingId(ticketId);
+    setError(null);
+    try {
+      const res = await api.runTicketAiAssist(ticketId);
+      const note = res.handover_note || res.summary;
+      if (note) {
+        updateRowField(ticketId, "shift_comments", note);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "AI auto-comment failed");
+    } finally {
+      setAiDraftingId(null);
+    }
+  };
+
+  const handleAiAutoFillMissing = async () => {
+    const emptyRows = Object.values(editedRows).filter((r) => !r.shift_comments.trim());
+    if (emptyRows.length === 0) return;
+    setAiBulkDrafting(true);
+    setError(null);
+    try {
+      for (const r of emptyRows.slice(0, 10)) {
+        const res = await api.runTicketAiAssist(r.ticket_id);
+        const note = res.handover_note || res.summary;
+        if (note) {
+          updateRowField(r.ticket_id, "shift_comments", note);
+        }
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "AI bulk auto-comment failed");
+    } finally {
+      setAiBulkDrafting(false);
+    }
+  };
 
   const loadHandover = async () => {
     setLoading(true);
@@ -311,16 +349,27 @@ export default function HandoverModal({ shift, onClose, onFinalized }: HandoverM
                     />
                   </td>
                   <td className="p-2 align-top">
-                    <textarea
-                      rows={2}
-                      required
-                      value={r.shift_comments}
-                      onChange={(e) => updateRowField(r.ticket_id, "shift_comments", e.target.value)}
-                      placeholder="Mandatory shift comment (auto-saved as draft)..."
-                      className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
-                        empty ? "border-amber-400 bg-white" : "border-slate-200 bg-slate-50"
-                      }`}
-                    />
+                    <div className="space-y-1">
+                      <textarea
+                        rows={2}
+                        required
+                        value={r.shift_comments}
+                        onChange={(e) => updateRowField(r.ticket_id, "shift_comments", e.target.value)}
+                        placeholder="Mandatory shift comment (auto-saved as draft)..."
+                        className={`w-full rounded-lg border px-2.5 py-1.5 text-xs ${
+                          empty ? "border-amber-400 bg-white" : "border-slate-200 bg-slate-50"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        disabled={aiDraftingId === r.ticket_id || aiBulkDrafting}
+                        onClick={() => handleAiDraftRow(r.ticket_id)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        {aiDraftingId === r.ticket_id ? "Drafting..." : "AI Auto-Comment"}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -355,7 +404,17 @@ export default function HandoverModal({ shift, onClose, onFinalized }: HandoverM
               Click any Ticket ID to inspect full details. One handover entry is maintained per shift.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!allRows.length || missingCommentsCount === 0 || aiBulkDrafting}
+              onClick={handleAiAutoFillMissing}
+              title="Use AI Copilot to draft 1-line handover comments for tickets missing comments"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {aiBulkDrafting ? "AI Drafting..." : `AI Auto-Fill Missing (${missingCommentsCount})`}
+            </button>
             <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100">
               {importing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
               {importing ? "Importing..." : "Upload Latest IFS Export"}

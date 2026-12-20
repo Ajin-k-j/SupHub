@@ -100,6 +100,7 @@ class CloudflareEmbeddingProvider(EmbeddingProvider):
         self._timeout = timeout
         self._max_retries = max_retries
         self._client = http_client
+        self._shared_client: httpx.Client | None = None
 
     @property
     def provider_name(self) -> str:
@@ -174,30 +175,31 @@ class CloudflareEmbeddingProvider(EmbeddingProvider):
         total_tokens = 0
         any_estimated = False
 
-        own_client = self._client is None
-        client = self._client or httpx.Client(timeout=self._timeout)
-        try:
-            for start in range(0, len(safe_texts), self._batch_size):
-                batch = safe_texts[start : start + self._batch_size]
-                body = self._post_batch(client, batch)
-                result = body.get("result") or {}
-                raw_data = result.get("data") or []
-                if len(raw_data) != len(batch):
-                    raise RuntimeError(
-                        f"Cloudflare returned {len(raw_data)} vectors for batch of {len(batch)}."
-                    )
-                all_vecs.append(np.asarray(raw_data, dtype=np.float32))
+        if self._client is not None:
+            client = self._client
+        else:
+            if self._shared_client is None:
+                self._shared_client = httpx.Client(timeout=self._timeout)
+            client = self._shared_client
 
-                usage = result.get("usage") or body.get("usage") or {}
-                batch_tokens = usage.get("prompt_tokens") or usage.get("total_tokens")
-                if isinstance(batch_tokens, (int, float)) and batch_tokens > 0:
-                    total_tokens += int(batch_tokens)
-                else:
-                    any_estimated = True
-                    total_tokens += sum(estimate_tokens(item) for item in batch)
-        finally:
-            if own_client:
-                client.close()
+        for start in range(0, len(safe_texts), self._batch_size):
+            batch = safe_texts[start : start + self._batch_size]
+            body = self._post_batch(client, batch)
+            result = body.get("result") or {}
+            raw_data = result.get("data") or []
+            if len(raw_data) != len(batch):
+                raise RuntimeError(
+                    f"Cloudflare returned {len(raw_data)} vectors for batch of {len(batch)}."
+                )
+            all_vecs.append(np.asarray(raw_data, dtype=np.float32))
+
+            usage = result.get("usage") or body.get("usage") or {}
+            batch_tokens = usage.get("prompt_tokens") or usage.get("total_tokens")
+            if isinstance(batch_tokens, (int, float)) and batch_tokens > 0:
+                total_tokens += int(batch_tokens)
+            else:
+                any_estimated = True
+                total_tokens += sum(estimate_tokens(item) for item in batch)
 
         stacked = np.vstack(all_vecs)
         normalized = l2_normalize(stacked)

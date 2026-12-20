@@ -4,7 +4,7 @@ import hashlib
 import re
 import numpy as np
 from rank_bm25 import BM25Okapi
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.config import get_settings
 from app.db.models import VectorChunk
@@ -405,19 +405,31 @@ class PgVectorStore(BaseChunkVectorStore):
         q_list = np.asarray(query_vector, dtype=np.float32).tolist()
         dist_expr = VectorChunk.embedding.cosine_distance(q_list)
 
-        q = db.query(VectorChunk, (1.0 - dist_expr).label("dense_score")).filter(
-            VectorChunk.embedding.is_not(None),
-            VectorChunk.embedding_dim == len(query_vector),
+        q = (
+            db.query(VectorChunk, (1.0 - dist_expr).label("dense_score"))
+            .options(
+                load_only(
+                    VectorChunk.id,
+                    VectorChunk.doc_type,
+                    VectorChunk.source_id,
+                    VectorChunk.source_ref,
+                    VectorChunk.title,
+                    VectorChunk.domain_item,
+                    VectorChunk.chunk_text,
+                )
+            )
+            .filter(
+                VectorChunk.embedding.is_not(None),
+                VectorChunk.embedding_dim == len(query_vector),
+            )
         )
         if doc_types:
             q = q.filter(VectorChunk.doc_type.in_(doc_types))
         if exclude_source_id is not None and exclude_doc_type is not None:
             q = q.filter(~((VectorChunk.doc_type == exclude_doc_type) & (VectorChunk.source_id == exclude_source_id)))
 
-        if mode == "semantic":
-            rows = q.order_by(dist_expr.asc()).limit(max(top_k * 3, 20)).all()
-        else:
-            rows = q.order_by(dist_expr.asc()).limit(500).all()
+        candidate_limit = max(top_k * 3, 20) if mode == "semantic" else max(top_k * 6, 60)
+        rows = q.order_by(dist_expr.asc()).limit(candidate_limit).all()
 
         valid_chunks: list[VectorChunk] = []
         dense_scores: dict[int, float] = {}

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SearchMatch, SearchMode, Ticket, TicketContextResponse } from "@/lib/types";
+import AiCopilotPanel from "./AiCopilotPanel";
 import ReferencePopup from "./ReferencePopup";
 import RichTextEditor, { RichContent } from "./RichTextEditor";
 import { CardGridSkeleton, TableSkeleton } from "./Skeletons";
@@ -542,8 +543,19 @@ export default function TicketDrawer({
               </form>
             </div>
 
-            {/* Right Pane: Search & Matches */}
+            {/* Right Pane: AI Copilot + Search & Matches */}
             <div className="lg:col-span-5 p-6 bg-slate-50/60 space-y-5 overflow-y-auto">
+              {ticket && (
+                <AiCopilotPanel
+                  ticketId={ticket.id}
+                  ticketReference={ticket.reference}
+                  engineerName={engineerName}
+                  onApplied={async () => {
+                    await loadData();
+                    onUpdated();
+                  }}
+                />
+              )}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-slate-900 font-semibold text-sm">

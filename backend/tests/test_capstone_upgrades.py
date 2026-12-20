@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 import httpx
 import numpy as np
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import sessionmaker
 
 from app.ai.cost_tracker import seed_pricing_config
@@ -20,6 +21,7 @@ from app.ai.indexer import strip_html
 from app.ai.llm_client import LLMResponse
 from app.config import get_settings
 from app.db.database import Base, get_db
+from app.db.models import AIResponseCache, VectorChunk
 from app.main import app
 from app.security import CurrentUser, get_current_user
 
@@ -349,3 +351,15 @@ def test_copilot_cache_invalidation_multiturn_guardrails_and_cost_tracker(env_se
         c.delete("/api/tickets/all")
         metrics_after = c.get("/api/metrics/cost").json()
         assert metrics_after["total_events"] == metrics["total_events"]
+
+
+def test_pgvector_cosine_distance_compiles_for_postgresql_dialect():
+    q_vec = [0.0] * 384
+    stmt_chunks = select(VectorChunk.id, (1.0 - VectorChunk.embedding.cosine_distance(q_vec)).label("dense_score"))
+    compiled_chunks = str(stmt_chunks.compile(dialect=postgresql.dialect()))
+    assert "<=>" in compiled_chunks
+
+    stmt_cache = select(AIResponseCache.id, AIResponseCache.question_embedding.cosine_distance(q_vec))
+    compiled_cache = str(stmt_cache.compile(dialect=postgresql.dialect()))
+    assert "<=>" in compiled_cache
+

@@ -36,12 +36,11 @@ const NAV_ITEMS = [
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { shift, engineerName, setEngineerName, switchShift } = useAppContext();
+  const { shift, engineerName, setEngineerName, switchShift, supAiOpen, setSupAiOpen } = useAppContext();
   const [pendingShiftCode, setPendingShiftCode] = useState<"S1" | "S2" | "S3" | null>(null);
   const [switching, setSwitching] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [supAiOpen, setSupAiOpen] = useState(false);
 
   const handleSignOut = async () => {
     try {
@@ -186,12 +185,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             )}
           </div>
-          <Link
-            href="/search"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-blue-600" /> Global Search
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/search"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-blue-600" /> Global Search
+            </Link>
+            <button
+              type="button"
+              onClick={() => setSupAiOpen(!supAiOpen)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                supAiOpen
+                  ? "bg-blue-700 text-white shadow-xs"
+                  : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:opacity-95 shadow-xs"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Sup AI
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-6 overflow-y-auto">{children}</main>
@@ -199,7 +211,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       <SupAiSidebar
         open={supAiOpen}
-        onOpen={() => setSupAiOpen(true)}
         onClose={() => setSupAiOpen(false)}
       />
 

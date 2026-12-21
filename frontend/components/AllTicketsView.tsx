@@ -13,13 +13,12 @@ interface AllTicketsViewProps {
   onChanged: () => void;
 }
 
-const PAGE_SIZE = 15;
-
 export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
   const { setActiveAiContext } = useAppContext();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [totalPages, setTotalPages] = useState(1);
   const [availableItems, setAvailableItems] = useState<string[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
@@ -44,7 +43,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
     try {
       const res = await api.listTicketsPaged({
         page,
-        page_size: PAGE_SIZE,
+        page_size: pageSize,
         status: statusFilter,
         ticket_type: typeFilter,
         item_name: itemFilter,
@@ -58,7 +57,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, typeFilter, itemFilter, sourceFilter, debouncedQ]);
+  }, [page, pageSize, statusFilter, typeFilter, itemFilter, sourceFilter, debouncedQ]);
 
   useEffect(() => {
     void loadTickets();
@@ -89,8 +88,8 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
     }
   };
 
-  const startRow = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const endRow = Math.min(total, page * PAGE_SIZE);
+  const startRow = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endRow = Math.min(total, page * pageSize);
 
   return (
     <div className="space-y-5">
@@ -173,14 +172,14 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        {loading ? (
+        {loading && tickets.length === 0 ? (
           <TableSkeleton rows={8} cols={6} />
         ) : tickets.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
             No tickets match the selected filters.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : "opacity-100"}`}>
             <table className="w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
@@ -228,10 +227,28 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
 
         {/* Pagination Footer */}
         <div className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <span>
-            Showing <strong>{startRow}</strong>–<strong>{endRow}</strong> of{" "}
-            <strong>{total.toLocaleString()}</strong>
-          </span>
+          <div className="flex items-center gap-3">
+            <span>
+              Showing <strong>{startRow}</strong>–<strong>{endRow}</strong> of{" "}
+              <strong>{total.toLocaleString()}</strong>
+            </span>
+            <label className="inline-flex items-center gap-1.5">
+              <span>Per page:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value={15}>15</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+            </label>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"

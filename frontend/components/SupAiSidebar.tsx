@@ -35,13 +35,11 @@ interface SupAiMessage {
 
 interface SupAiSidebarProps {
   open: boolean;
-  onOpen: () => void;
   onClose: () => void;
 }
 
-export default function SupAiSidebar({ open, onOpen, onClose }: SupAiSidebarProps) {
-  const { activeAiContext, engineerName } = useAppContext();
-  const [fullscreen, setFullscreen] = useState(false);
+export default function SupAiSidebar({ open, onClose }: SupAiSidebarProps) {
+  const { activeAiContext, engineerName, supAiFullscreen, setSupAiFullscreen } = useAppContext();
   const [attachedCtx, setAttachedCtx] = useState<AiEntityContext | null>(null);
   const [messages, setMessages] = useState<SupAiMessage[]>([]);
   const [input, setInput] = useState("");
@@ -183,23 +181,13 @@ export default function SupAiSidebar({ open, onOpen, onClose }: SupAiSidebarProp
   };
 
   if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label="Open Sup AI"
-        className="fixed bottom-5 right-5 z-[60] inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg hover:shadow-xl hover:scale-[1.03] transition text-xs font-semibold"
-      >
-        <Sparkles className="w-4 h-4" />
-        <span>Sup AI</span>
-      </button>
-    );
+    return null;
   }
 
   return (
     <aside
       className={
-        fullscreen
+        supAiFullscreen
           ? "fixed inset-0 z-[70] bg-white flex flex-col"
           : "w-full sm:w-[390px] xl:w-[430px] h-screen bg-white border-l border-slate-200 flex flex-col shrink-0 z-[60]"
       }
@@ -232,17 +220,17 @@ export default function SupAiSidebar({ open, onOpen, onClose }: SupAiSidebarProp
           </button>
           <button
             type="button"
-            onClick={() => setFullscreen((v) => !v)}
-            title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+            onClick={() => setSupAiFullscreen(!supAiFullscreen)}
+            title={supAiFullscreen ? "Exit fullscreen" : "Fullscreen"}
             aria-label="Toggle fullscreen"
             className="p-1.5 rounded-lg hover:bg-white/15 transition"
           >
-            {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            {supAiFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
           <button
             type="button"
             onClick={() => {
-              setFullscreen(false);
+              setSupAiFullscreen(false);
               onClose();
             }}
             title="Close Sup AI"

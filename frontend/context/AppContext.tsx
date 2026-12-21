@@ -12,6 +12,10 @@ interface AppContextValue {
   switchShift: (code: "S1" | "S2" | "S3") => Promise<ShiftSession>;
   activeAiContext: AiEntityContext | null;
   setActiveAiContext: (ctx: AiEntityContext | null) => void;
+  supAiOpen: boolean;
+  setSupAiOpen: (open: boolean) => void;
+  supAiFullscreen: boolean;
+  setSupAiFullscreen: (fs: boolean) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -20,6 +24,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [shift, setShift] = useState<ShiftSession | null>(null);
   const [engineerName, setEngineerNameState] = useState("Ajin");
   const [activeAiContext, setActiveAiContext] = useState<AiEntityContext | null>(null);
+  const [supAiOpen, setSupAiOpen] = useState(false);
+  const [supAiFullscreen, setSupAiFullscreen] = useState(false);
 
   useEffect(() => {
     try {
@@ -69,6 +75,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         switchShift,
         activeAiContext,
         setActiveAiContext,
+        supAiOpen,
+        setSupAiOpen,
+        supAiFullscreen,
+        setSupAiFullscreen,
       }}
     >
       {children}

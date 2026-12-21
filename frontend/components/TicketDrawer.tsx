@@ -17,6 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { useAppContext } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import type { SearchMatch, SearchMode, Ticket, TicketContextResponse } from "@/lib/types";
 import ReferencePopup from "./ReferencePopup";
@@ -63,6 +64,7 @@ export default function TicketDrawer({
   onUpdated,
   zIndexClass = "z-50",
 }: TicketDrawerProps) {
+  const { supAiOpen, supAiFullscreen } = useAppContext();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [context, setContext] = useState<TicketContextResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -236,7 +238,9 @@ export default function TicketDrawer({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`fixed inset-0 ${zIndexClass} flex justify-end bg-slate-900/30 backdrop-blur-[1px]`}
+      className={`fixed inset-y-0 left-0 ${
+        supAiOpen && !supAiFullscreen ? "right-0 sm:right-[390px] xl:right-[430px]" : "right-0"
+      } ${zIndexClass} flex justify-end bg-slate-900/30 backdrop-blur-[1px] transition-all`}
     >
       <div
         className={`${

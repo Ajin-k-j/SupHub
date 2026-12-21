@@ -180,6 +180,36 @@ export default function SupAiSidebar({ open, onClose }: SupAiSidebarProps) {
     }
   };
 
+  const handleAddToHandover = async (ticketId: number, note: string, msgIdx: number) => {
+    try {
+      const shift = await api.getActiveShift();
+      await api.saveHandoverDraft(shift.id, {
+        handover_notes: shift.handover_notes || "",
+        rows: [{ ticket_id: ticketId, shift_comments: note }],
+      });
+      setMessages((prev) =>
+        prev.map((m, idx) =>
+          idx === msgIdx ? { ...m, actionExecuted: `Added handover note to ${shift.shift_code} draft.` } : m
+        )
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save handover draft");
+    }
+  };
+
+  const handleApplyCategory = async (ticketId: number, categoryLabel: string, msgIdx: number) => {
+    try {
+      await api.assignTicketCluster(ticketId, categoryLabel);
+      setMessages((prev) =>
+        prev.map((m, idx) =>
+          idx === msgIdx ? { ...m, actionExecuted: `Applied category "${categoryLabel}".` } : m
+        )
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to apply category");
+    }
+  };
+
   if (!open) {
     return null;
   }
@@ -374,6 +404,44 @@ export default function SupAiSidebar({ open, onClose }: SupAiSidebarProps) {
                       </div>
                     </div>
                     <p className="text-[11px] text-slate-700 whitespace-pre-wrap">{m.assistData.draft_update}</p>
+                  </div>
+                )}
+                {m.assistData.handover_note && (
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[11px] uppercase text-slate-600">1-Line Handover Note</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleAddToHandover(m.assistData!.ticket_id, m.assistData!.handover_note, idx)
+                        }
+                        className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-semibold hover:bg-blue-100"
+                      >
+                        + Handover Draft
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-700">{m.assistData.handover_note}</p>
+                  </div>
+                )}
+                {m.assistData.suggested_category && (
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-[10px] uppercase text-slate-500 block">
+                        Suggested Category
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-900">
+                        {m.assistData.suggested_category}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleApplyCategory(m.assistData!.ticket_id, m.assistData!.suggested_category, idx)
+                      }
+                      className="px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 text-[10px] font-semibold hover:bg-slate-100"
+                    >
+                      Apply
+                    </button>
                   </div>
                 )}
               </div>

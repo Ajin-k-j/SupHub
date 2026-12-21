@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Calendar as CalendarIcon, CheckCircle2, ChevronLeft, ChevronRight, Clock, User, X } from "lucide-react";
+import { Calendar as CalendarIcon, CheckCircle2, ChevronLeft, ChevronRight, Clock, Loader2, User, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { HandoverPrepareResponse, ShiftSession } from "@/lib/types";
 import { CardGridSkeleton } from "./Skeletons";
@@ -141,7 +141,12 @@ export default function HandoverHistoryView() {
       )}
 
       {loadingHO && (
-        <div className="text-xs text-slate-500">Loading handover details...</div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 backdrop-blur-[1px]">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-lg px-5 py-3.5 flex items-center gap-2.5 text-xs font-medium text-slate-700">
+            <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+            <span>Loading shift handover...</span>
+          </div>
+        </div>
       )}
 
       {selectedHO && (

@@ -212,9 +212,6 @@ export default function ShiftHomePage() {
                 >
                   <td className="p-3 font-mono font-semibold text-blue-700">
                     #{t.reference}
-                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-sans font-semibold">
-                      ✨ AI
-                    </span>
                     {t.missing_from_latest_import && (
                       <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 text-[10px]">
                         MISSING

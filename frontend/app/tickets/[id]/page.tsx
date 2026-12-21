@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import AiCopilotPanel from "@/components/AiCopilotPanel";
 import { TableSkeleton } from "@/components/Skeletons";
 import TicketDrawer from "@/components/TicketDrawer";
 import { useAppContext } from "@/context/AppContext";
@@ -14,14 +13,12 @@ function TicketDetailInner() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { engineerName } = useAppContext();
+  const { engineerName, setActiveAiContext } = useAppContext();
   const rawRef = decodeURIComponent(params.id || "");
   const backHref = searchParams.get("from") === "home" ? "/" : "/tickets";
   const backLabel = backHref === "/" ? "Back to Home" : "Back to All Tickets";
 
   const [resolvedId, setResolvedId] = useState<number | null>(null);
-  const [resolvedRef, setResolvedRef] = useState<string>(rawRef);
-  const [refreshNonce, setRefreshNonce] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,7 +32,7 @@ function TicketDetailInner() {
         const t = await api.getTicketByRef(rawRef);
         if (active) {
           setResolvedId(t.id);
-          setResolvedRef(t.reference);
+          setActiveAiContext({ type: "ticket", id: t.id, ref: t.reference, label: t.summary });
         }
       } catch {
         const num = Number(rawRef);
@@ -44,7 +41,7 @@ function TicketDetailInner() {
             const t = await api.getTicket(num);
             if (active) {
               setResolvedId(t.id);
-              setResolvedRef(t.reference);
+              setActiveAiContext({ type: "ticket", id: t.id, ref: t.reference, label: t.summary });
             }
             return;
           } catch {
@@ -57,8 +54,9 @@ function TicketDetailInner() {
     void resolveTicket();
     return () => {
       active = false;
+      setActiveAiContext(null);
     };
-  }, [rawRef]);
+  }, [rawRef, setActiveAiContext]);
 
   if (error) {
     return (
@@ -83,14 +81,7 @@ function TicketDetailInner() {
       >
         <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
       </Link>
-      <AiCopilotPanel
-        ticketId={resolvedId}
-        ticketReference={resolvedRef}
-        engineerName={engineerName}
-        onApplied={() => setRefreshNonce((n) => n + 1)}
-      />
       <TicketDrawer
-        key={refreshNonce}
         ticketId={resolvedId}
         engineerName={engineerName}
         onClose={() => router.push(backHref)}

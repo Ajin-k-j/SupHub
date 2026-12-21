@@ -221,16 +221,24 @@ export default function MetricsPage() {
 
             <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
               <h2 className="text-sm font-bold text-slate-900">
-                Guardrails &amp; Outcomes Summary
+                Guardrails &amp; Traffic Summary
               </h2>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {Object.entries(guardrails?.runtime_counters || {}).map(([k, v]) => (
-                  <div key={k} className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between">
-                    <span className="text-slate-600 truncate pr-2">{k.replace(/_/g, " ")}</span>
-                    <span className="font-bold text-slate-900">{v}</span>
-                  </div>
-                ))}
-              </div>
+              {Object.values(guardrails?.runtime_counters || {}).some((v) => v > 0) ? (
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {Object.entries(guardrails?.runtime_counters || {})
+                    .filter(([, v]) => v > 0)
+                    .map(([k, v]) => (
+                      <div key={k} className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between">
+                        <span className="text-slate-600 truncate pr-2">{k.replace(/_/g, " ")}</span>
+                        <span className="font-bold text-slate-900">{v}</span>
+                      </div>
+                    ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  No PII redactions, injections, or policy blocks triggered yet in this runtime.
+                </p>
+              )}
               <div className="pt-2 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap gap-3">
                 <span>
                   Multi-turn: <strong>{cost.multiturn_vs_standalone.multiturn.count}</strong> (
@@ -239,9 +247,6 @@ export default function MetricsPage() {
                 <span>
                   Standalone: <strong>{cost.multiturn_vs_standalone.standalone.count}</strong> (
                   {cost.multiturn_vs_standalone.standalone.tokens} tok)
-                </span>
-                <span>
-                  Estimated rows: <strong>{cost.is_estimated_count}</strong>
                 </span>
               </div>
             </div>
@@ -270,7 +275,9 @@ export default function MetricsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pricing.map((row) => (
+              {pricing
+                .filter((row) => row.provider !== "openai")
+                .map((row) => (
                 <tr key={row.model_id}>
                   <td className="py-2.5 pr-3 font-medium text-slate-700">{row.provider}</td>
                   <td className="py-2.5 pr-3 font-mono text-slate-900">{row.model_id}</td>

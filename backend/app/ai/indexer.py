@@ -4,7 +4,7 @@ import math
 import re
 import time
 import numpy as np
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.ai.cost_tracker import record_usage
 from app.ai.embeddings import get_embedding_provider
@@ -563,7 +563,20 @@ def build_cluster_summaries(db: Session) -> list[dict]:
     cats = db.query(TicketCategory).all()
     cat_by_name = {c.name: c for c in cats}
 
-    tickets = db.query(Ticket).filter(Ticket.cluster_label.is_not(None)).all()
+    tickets = (
+        db.query(Ticket)
+        .options(
+            load_only(
+                Ticket.id,
+                Ticket.reference,
+                Ticket.summary,
+                Ticket.cluster_label,
+                Ticket.category_pending_approval,
+            )
+        )
+        .filter(Ticket.cluster_label.is_not(None))
+        .all()
+    )
     tickets = [t for t in tickets if not is_service_or_task(t.reference)]
 
     grouped: dict[str, list[Ticket]] = defaultdict(list)

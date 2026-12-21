@@ -13,13 +13,15 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Sparkles,
   Ticket as TicketIcon,
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAppContext } from "@/context/AppContext";
-import PipAgentWidget from "./PipAgentWidget";
+import SupAiSidebar from "./SupAiSidebar";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: LayoutDashboard },
@@ -38,6 +40,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [pendingShiftCode, setPendingShiftCode] = useState<"S1" | "S2" | "S3" | null>(null);
   const [switching, setSwitching] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [supAiOpen, setSupAiOpen] = useState(false);
 
   const handleSignOut = async () => {
     try {
@@ -49,7 +53,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="h-screen overflow-hidden flex bg-slate-50 text-slate-900">
       {/* Mobile Backdrop */}
       {mobileNavOpen && (
         <div
@@ -58,22 +62,33 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Fixed Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-60 bg-white border-r border-slate-200 flex flex-col shrink-0 transform transition-transform md:static md:translate-x-0 ${
-          mobileNavOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 h-screen bg-white border-r border-slate-200 flex flex-col shrink-0 transform transition-all md:static md:translate-x-0 ${
+          sidebarCollapsed ? "w-16" : "w-60"
+        } ${mobileNavOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <Link href="/" onClick={() => setMobileNavOpen(false)} className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
+        <div className="px-3.5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+          <Link href="/" onClick={() => setMobileNavOpen(false)} className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
               SH
             </div>
-            <div>
-              <h1 className="font-bold text-slate-900 leading-tight">SupHub</h1>
-              <p className="text-[11px] text-slate-500">Ops &amp; Handover</p>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <h1 className="font-bold text-slate-900 leading-tight truncate">SupHub</h1>
+                <p className="text-[11px] text-slate-500 truncate">Ops &amp; Handover</p>
+              </div>
+            )}
           </Link>
+          <button
+            type="button"
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Minimize sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Minimize sidebar"}
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            className="hidden md:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 shrink-0"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
           <button
             type="button"
             aria-label="Close navigation"
@@ -84,7 +99,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <nav className="p-3 space-y-1 flex-1 text-sm overflow-y-auto">
+        <nav className="p-2.5 space-y-1 flex-1 text-sm overflow-y-auto">
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const isActive =
               href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -92,37 +107,43 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={href}
                 href={href}
+                title={sidebarCollapsed ? label : undefined}
                 onClick={() => setMobileNavOpen(false)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-medium transition ${
+                className={`w-full flex items-center ${sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-3"} py-2 rounded-xl font-medium transition ${
                   isActive
                     ? "bg-blue-50 text-blue-700"
                     : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" /> {label}
+                <Icon className="w-4 h-4 shrink-0" />
+                {!sidebarCollapsed && <span className="truncate">{label}</span>}
               </Link>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 space-y-3">
-          <div className="space-y-1.5">
-            <label htmlFor="active-engineer-input" className="block text-[11px] font-semibold text-slate-500 uppercase">
-              Active Engineer
-            </label>
-            <input
-              id="active-engineer-input"
-              value={engineerName}
-              onChange={(e) => setEngineerName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-slate-50"
-            />
-          </div>
+        <div className="p-3 border-t border-slate-200 space-y-2.5 shrink-0">
+          {!sidebarCollapsed && (
+            <div className="space-y-1">
+              <label htmlFor="active-engineer-input" className="block text-[11px] font-semibold text-slate-500 uppercase">
+                Active Engineer
+              </label>
+              <input
+                id="active-engineer-input"
+                value={engineerName}
+                onChange={(e) => setEngineerName(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-slate-50"
+              />
+            </div>
+          )}
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
+            title={sidebarCollapsed ? "Lock / Sign Out" : undefined}
+            className={`w-full flex items-center justify-center ${sidebarCollapsed ? "px-2" : "gap-1.5 px-3"} py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition`}
           >
-            <LogOut className="w-3.5 h-3.5" /> Lock / Sign Out
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>Lock / Sign Out</span>}
           </button>
         </div>
       </aside>
@@ -176,7 +197,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 p-6 overflow-y-auto">{children}</main>
       </div>
 
-      <PipAgentWidget />
+      <SupAiSidebar
+        open={supAiOpen}
+        onOpen={() => setSupAiOpen(true)}
+        onClose={() => setSupAiOpen(false)}
+      />
 
       {pendingShiftCode && (
         <div

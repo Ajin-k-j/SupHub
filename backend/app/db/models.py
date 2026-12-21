@@ -73,7 +73,7 @@ class HandoverEntry(Base):
     summary: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     comments: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, index=True)
 
 
 class Ticket(Base):
@@ -108,7 +108,7 @@ class Ticket(Base):
     category_pending_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_by_user_id: Mapped[str | None] = mapped_column(String(120), default="demo-admin", nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, index=True)
 
     logs: Mapped[list["InvestigationLog"]] = relationship(
         back_populates="ticket", cascade="all, delete-orphan", order_by="InvestigationLog.created_at.desc()"
@@ -165,7 +165,7 @@ class MajorEvent(Base):
     created_by: Mapped[str] = mapped_column(String(120), default="Support Engineer", nullable=False)
     created_by_user_id: Mapped[str | None] = mapped_column(String(120), default="demo-admin", nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, index=True)
 
     tasks: Mapped[list["ShiftTask"]] = relationship(back_populates="major_event", cascade="all, delete-orphan")
 
@@ -200,7 +200,7 @@ class TicketCategory(Base):
     is_approved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     approved_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, index=True)
 
 
 class SOPDoc(Base):
@@ -219,7 +219,7 @@ class SOPDoc(Base):
     source_ticket_refs: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     created_by_user_id: Mapped[str | None] = mapped_column(String(120), default="demo-admin", nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, index=True)
 
 
 class VectorChunk(Base):
@@ -242,7 +242,7 @@ class VectorChunk(Base):
     embedding_pooling: Mapped[str] = mapped_column(String(32), default="cls", nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False, index=True)
 
 
 class RateLimitBucket(Base):

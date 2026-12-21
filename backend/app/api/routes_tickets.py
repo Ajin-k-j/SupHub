@@ -304,7 +304,7 @@ def create_manual_ticket(payload: TicketCreateManual, db: Session = Depends(get_
 
 @router.get("/by-ref/{reference}", response_model=TicketOut)
 def get_ticket_by_ref(reference: str, db: Session = Depends(get_db)):
-    ticket = db.query(Ticket).filter(Ticket.reference == reference.strip()).first()
+    ticket = db.query(Ticket).options(selectinload(Ticket.logs)).filter(Ticket.reference == reference.strip()).first()
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return ticket
@@ -312,7 +312,7 @@ def get_ticket_by_ref(reference: str, db: Session = Depends(get_db)):
 
 @router.get("/{ticket_id}", response_model=TicketOut)
 def get_ticket(ticket_id: int, db: Session = Depends(get_db)):
-    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    ticket = db.query(Ticket).options(selectinload(Ticket.logs)).filter(Ticket.id == ticket_id).first()
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return ticket

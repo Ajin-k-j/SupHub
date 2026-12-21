@@ -1,7 +1,7 @@
 import json
 from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, load_only, selectinload
 
 from app.ai.indexer import build_cluster_summaries, cluster_tickets_by_domain, index_sop, is_service_or_task
 from app.db.database import get_db
@@ -46,7 +46,11 @@ def run_semantic_clustering(
 
 @router.get("/stats")
 def get_knowledge_stats(db: Session = Depends(get_db)):
-    all_tickets = db.query(Ticket).all()
+    all_tickets = (
+        db.query(Ticket)
+        .options(load_only(Ticket.id, Ticket.reference, Ticket.status, Ticket.cluster_label))
+        .all()
+    )
     closed_all = [t for t in all_tickets if t.status.upper() in {"CLOSED", "RESOLVED"}]
     closed_incidents = [t for t in closed_all if not is_service_or_task(t.reference)]
     uncategorized_closed = [t for t in closed_incidents if not t.cluster_label]

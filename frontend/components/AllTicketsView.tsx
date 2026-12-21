@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, Sparkles, Ticket as TicketIcon } from "lucide-react";
+import { Search, Ticket as TicketIcon } from "lucide-react";
 import { useAppContext } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import type { Ticket } from "@/lib/types";
@@ -194,14 +194,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
                     onClick={() => openTicketInPlace(t)}
                     className="cursor-pointer hover:bg-slate-50 transition"
                   >
-                    <td className="p-3 font-mono font-semibold text-blue-700">
-                      <span className="inline-flex items-center gap-1.5">
-                        #{t.reference}
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-sans font-semibold">
-                          <Sparkles className="w-2.5 h-2.5" /> AI
-                        </span>
-                      </span>
-                    </td>
+                    <td className="p-3 font-mono font-semibold text-blue-700">#{t.reference}</td>
                     <td className="p-3">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${

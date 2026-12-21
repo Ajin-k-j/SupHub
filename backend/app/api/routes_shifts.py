@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.ai.indexer import is_service_or_task, strip_html
 from app.db.database import get_db
@@ -122,6 +122,7 @@ def prepare_handover(shift_id: int, db: Session = Depends(get_db)):
     if shift.status == "HANDED_OVER" and entry_ticket_ids:
         tickets = (
             db.query(Ticket)
+            .options(selectinload(Ticket.logs))
             .filter(Ticket.id.in_(entry_ticket_ids))
             .order_by(Ticket.priority.asc(), Ticket.reference.asc())
             .all()
@@ -129,6 +130,7 @@ def prepare_handover(shift_id: int, db: Session = Depends(get_db)):
     else:
         tickets = (
             db.query(Ticket)
+            .options(selectinload(Ticket.logs))
             .filter(
                 (
                     (Ticket.is_historical.is_(False))
@@ -145,6 +147,20 @@ def prepare_handover(shift_id: int, db: Session = Depends(get_db)):
             .order_by(Ticket.priority.asc(), Ticket.reference.asc())
             .all()
         )
+
+    # Batch-fetch prior HandoverEntry comments for service/task tickets (eliminates N+1 query)
+    svc_ids = [t.id for t in tickets if is_service_or_task(t.reference)]
+    prev_entry_by_ticket: dict[int, str] = {}
+    if svc_ids:
+        prev_entries = (
+            db.query(HandoverEntry)
+            .filter(HandoverEntry.ticket_id.in_(svc_ids), HandoverEntry.shift_id != shift.id)
+            .order_by(HandoverEntry.updated_at.desc())
+            .all()
+        )
+        for pe in prev_entries:
+            if pe.ticket_id not in prev_entry_by_ticket and pe.comments.strip():
+                prev_entry_by_ticket[pe.ticket_id] = pe.comments
 
     rows: list[HandoverRow] = []
     incident_count = 0
@@ -188,13 +204,7 @@ def prepare_handover(shift_id: int, db: Session = Depends(get_db)):
         elif t.closing_comments:
             comments = strip_html(t.closing_comments)
         elif svc:
-            prev_entry = (
-                db.query(HandoverEntry)
-                .filter(HandoverEntry.ticket_id == t.id, HandoverEntry.shift_id != shift.id)
-                .order_by(HandoverEntry.updated_at.desc())
-                .first()
-            )
-            comments = prev_entry.comments if (prev_entry and prev_entry.comments.strip()) else ""
+            comments = prev_entry_by_ticket.get(t.id, "")
         else:
             comments = ""
 

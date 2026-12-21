@@ -130,9 +130,12 @@ export default function CategoryDetailPage() {
                       setRenaming(false);
                       return;
                     }
-                    await api.renameCluster(category.cluster_label, renameVal.trim());
-                    setCategory({ ...category, cluster_label: renameVal.trim() });
+                    const nextLabel = renameVal.trim();
+                    await api.renameCluster(category.cluster_label, nextLabel);
+                    setCategory({ ...category, cluster_label: nextLabel });
+                    setActiveAiContext({ type: "category", id: category.id ?? undefined, label: nextLabel });
                     setRenaming(false);
+                    setStatusMsg(`Category renamed to "${nextLabel}".`);
                   }}
                   className="p-1.5 rounded-lg bg-blue-600 text-white"
                 >

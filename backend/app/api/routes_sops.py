@@ -312,11 +312,15 @@ def ai_suggest_category_name(payload: AiCategoryRequest, db: Session = Depends(g
         messages=[
             {
                 "role": "system",
-                "content": "You name incident categories. Return ONLY a concise 2-4 word Title Case category name based on these tickets. No quotes, no punctuation.",
+                "content": (
+                    f"You name incident categories. Current label is '{payload.cluster_label}'. "
+                    "Return ONLY a clearer, concise 2-4 word Title Case category name based on these tickets. "
+                    "No quotes, no punctuation, no explanation."
+                ),
             },
             {"role": "user", "content": samples},
         ],
-        temperature=0.0,
+        temperature=0.2,
         max_tokens=30,
     )
     suggested = res.content.strip().strip('"').strip("'")[:120]
@@ -353,31 +357,42 @@ def ai_draft_sop(payload: AiCategoryRequest, db: Session = Depends(get_db)):
             f"  Logs: {log_txt or 'None'}"
         )
 
-    llm = get_llm()
-    res = llm.chat(
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "Draft a clear, actionable support SOP / Runbook from the resolved tickets below. "
-                    "Keep the unique ticket summary patterns verbatim under 'Symptom / Issue Pattern' so future ticket matching is strong. "
-                    "Return JSON with {\"title\": \"SOP: ...\", \"resolution_html\": \"<p>Clear investigation and resolution steps...</p>\"}."
-                ),
-            },
-            {"role": "user", "content": "\n".join(lines)},
-        ],
-        temperature=0.0,
-        max_tokens=1000,
-        json_mode=True,
-    )
     pattern_items = "".join(f"<li>{s}</li>" for s in unique_summaries[:8])
+    llm = get_llm()
+    title = f"SOP: {payload.cluster_label}"
+    resolution_html = "<p>Review ticket logs and verify service health before closing.</p>"
+
     try:
-        parsed = json.loads(res.content.strip())
-        title = str(parsed.get("title") or f"SOP: {payload.cluster_label}")[:240]
-        resolution_html = str(parsed.get("resolution_html") or parsed.get("content") or res.content.strip())
-    except Exception:
-        title = f"SOP: {payload.cluster_label}"
-        resolution_html = f"<p>{res.content.strip()}</p>"
+        res = llm.chat(
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Draft concise Investigation & Resolution steps for a support SOP based on the tickets below. "
+                        "Do NOT repeat the symptom list. "
+                        "Format your response strictly as:\n"
+                        "TITLE: SOP: <short title>\n"
+                        "<ol><li>Step 1...</li><li>Step 2...</li></ol>"
+                    ),
+                },
+                {"role": "user", "content": "\n".join(lines)},
+            ],
+            temperature=0.0,
+            max_tokens=1200,
+            json_mode=False,
+        )
+        raw = res.content.strip()
+        if raw.upper().startswith("TITLE:"):
+            first_line, _, rest = raw.partition("\n")
+            parsed_title = first_line[len("TITLE:") :].strip()
+            if parsed_title:
+                title = parsed_title[:240]
+            if rest.strip():
+                resolution_html = rest.strip()
+        elif raw:
+            resolution_html = raw
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"AI SOP generation failed: {exc}") from exc
 
     content_html = (
         f"<h3>Symptom / Issue Pattern</h3>"

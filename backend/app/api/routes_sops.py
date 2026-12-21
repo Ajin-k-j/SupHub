@@ -337,9 +337,15 @@ def ai_draft_sop(payload: AiCategoryRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="No tickets found in this category")
     lines: list[str] = []
     refs: list[str] = []
+    unique_summaries: list[str] = []
+    seen_sum: set[str] = set()
     domain = tickets[0].item_name or "General"
     for t in tickets:
         refs.append(t.reference)
+        s_clean = (t.summary or "").strip()
+        if s_clean and s_clean not in seen_sum:
+            seen_sum.add(s_clean)
+            unique_summaries.append(s_clean)
         log_txt = "; ".join(f"[{lg.log_type}] {strip_html(lg.content)[:200]}" for lg in t.logs[:3])
         lines.append(
             f"Ticket #{t.reference} ({t.item_name}): {t.summary}\n"
@@ -354,7 +360,8 @@ def ai_draft_sop(payload: AiCategoryRequest, db: Session = Depends(get_db)):
                 "role": "system",
                 "content": (
                     "Draft a clear, actionable support SOP / Runbook from the resolved tickets below. "
-                    'Return JSON with {"title": "SOP: ...", "content": "1. Symptoms...\\n2. Root Cause...\\n3. Resolution Steps..."}.'
+                    "Keep the unique ticket summary patterns verbatim under 'Symptom / Issue Pattern' so future ticket matching is strong. "
+                    "Return JSON with {\"title\": \"SOP: ...\", \"resolution_html\": \"<p>Clear investigation and resolution steps...</p>\"}."
                 ),
             },
             {"role": "user", "content": "\n".join(lines)},
@@ -363,18 +370,26 @@ def ai_draft_sop(payload: AiCategoryRequest, db: Session = Depends(get_db)):
         max_tokens=1000,
         json_mode=True,
     )
+    pattern_items = "".join(f"<li>{s}</li>" for s in unique_summaries[:8])
     try:
         parsed = json.loads(res.content.strip())
         title = str(parsed.get("title") or f"SOP: {payload.cluster_label}")[:240]
-        content = str(parsed.get("content") or res.content.strip())
+        resolution_html = str(parsed.get("resolution_html") or parsed.get("content") or res.content.strip())
     except Exception:
         title = f"SOP: {payload.cluster_label}"
-        content = res.content.strip()
+        resolution_html = f"<p>{res.content.strip()}</p>"
+
+    content_html = (
+        f"<h3>Symptom / Issue Pattern</h3>"
+        f"<ul>{pattern_items}</ul>"
+        f"<h3>Investigation &amp; Resolution</h3>"
+        f"{resolution_html}"
+    )
 
     return {
         "title": title,
         "domain_item": domain,
         "cluster_label": payload.cluster_label,
-        "content": content,
+        "content": content_html,
         "source_ticket_refs": refs,
     }

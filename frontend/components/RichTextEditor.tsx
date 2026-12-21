@@ -54,7 +54,7 @@ export function RichContent({ html, className = "" }: { html: string; className?
           }
         }
       }}
-      className={`prose prose-sm max-w-none leading-relaxed space-y-2 break-words [overflow-wrap:anywhere] overflow-x-auto [&_table]:border-collapse [&_table]:w-full [&_td]:border [&_td]:border-slate-300 [&_td]:p-1.5 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-1.5 [&_pre]:bg-slate-900 [&_pre]:text-slate-100 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:font-mono [&_pre]:text-xs [&_pre]:overflow-x-auto [&_pre]:select-all [&_pre]:cursor-pointer [&_img]:max-h-64 [&_img]:rounded-lg [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 ${className}`}
+      className={`prose prose-sm max-w-none leading-relaxed space-y-3 break-words [overflow-wrap:anywhere] overflow-x-auto [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-4 [&_h3]:mb-1.5 [&_p]:leading-relaxed [&_p]:my-2 [&_li]:leading-relaxed [&_li]:my-1 [&_table]:border-collapse [&_table]:w-full [&_td]:border [&_td]:border-slate-300 [&_td]:p-1.5 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:p-1.5 [&_pre]:bg-slate-900 [&_pre]:text-slate-100 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:font-mono [&_pre]:text-xs [&_pre]:overflow-x-auto [&_pre]:select-all [&_pre]:cursor-pointer [&_img]:max-h-64 [&_img]:rounded-lg [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 ${className}`}
       title="Click any code block to copy"
       dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
     />

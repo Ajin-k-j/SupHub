@@ -12,20 +12,26 @@ import {
   Lock,
   Plus,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import RichTextEditor from "@/components/RichTextEditor";
 import { TableSkeleton } from "@/components/Skeletons";
+import { useAppContext } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import type { ClusterSummary, SOPDoc, Ticket } from "@/lib/types";
+
+const ENABLE_AI_CAT_SOP = process.env.NEXT_PUBLIC_ENABLE_AI_CATEGORY_SOP !== "false";
 
 export default function CategoryDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const catId = Number(params.id);
+  const { setActiveAiContext } = useAppContext();
 
   const [category, setCategory] = useState<ClusterSummary | null>(null);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [allTickets, setAllTickets] = useState<Ticket[]>([]);
   const [allSops, setAllSops] = useState<SOPDoc[]>([]);
@@ -55,6 +61,7 @@ export default function CategoryDetailPage() {
         api.listSops(),
       ]);
       setCategory(cat);
+      setActiveAiContext({ type: "category", id: cat.id ?? undefined, label: cat.cluster_label });
       setRenameVal(cat.cluster_label);
       setTickets(tks);
       setAllTickets(allTks);
@@ -195,6 +202,28 @@ export default function CategoryDetailPage() {
             >
               <Edit3 className="w-3.5 h-3.5" /> Rename
             </button>
+            {ENABLE_AI_CAT_SOP && !category.is_locked && (
+              <button
+                type="button"
+                disabled={aiBusy === "rename"}
+                onClick={async () => {
+                  setAiBusy("rename");
+                  setError(null);
+                  try {
+                    const res = await api.aiSuggestCategoryName(category.cluster_label);
+                    setRenameVal(res.suggested_label);
+                    setRenaming(true);
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : "AI rename failed");
+                  } finally {
+                    setAiBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> {aiBusy === "rename" ? "Suggesting..." : "AI Rename"}
+              </button>
+            )}
             <button
               onClick={() => setShowDeleteModal(true)}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100"
@@ -358,11 +387,35 @@ export default function CategoryDetailPage() {
             }}
             className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl p-6 space-y-3"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-semibold text-slate-900">Create SOP for Category</h3>
-              <button type="button" onClick={() => setShowAddSop(false)}>
-                <X className="w-4 h-4 text-slate-500" />
-              </button>
+              <div className="flex items-center gap-2">
+                {ENABLE_AI_CAT_SOP && (
+                  <button
+                    type="button"
+                    disabled={aiBusy === "sop"}
+                    onClick={async () => {
+                      setAiBusy("sop");
+                      setError(null);
+                      try {
+                        const draft = await api.aiDraftSop(category.cluster_label);
+                        setSopTitle(draft.title);
+                        setSopContent(draft.content);
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : "AI SOP draft failed");
+                      } finally {
+                        setAiBusy(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 disabled:opacity-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" /> {aiBusy === "sop" ? "Generating..." : "Generate SOP with AI"}
+                  </button>
+                )}
+                <button type="button" onClick={() => setShowAddSop(false)}>
+                  <X className="w-4 h-4 text-slate-500" />
+                </button>
+              </div>
             </div>
             <input
               required

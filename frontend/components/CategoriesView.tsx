@@ -205,15 +205,13 @@ export default function CategoriesView() {
   };
 
   const openClusterTickets = async (c: ClusterSummary) => {
+    if (c.id) {
+      router.push(`/categories/${c.id}`);
+      return;
+    }
     setSelectedCluster(c);
-    setActiveAiContext({ type: "category", id: c.id ?? undefined, label: c.cluster_label });
-    const targetUrl = c.id
-      ? `/categories/${c.id}`
-      : `/categories?category=${encodeURIComponent(c.cluster_label)}`;
-    window.history.pushState(null, "", targetUrl);
-    setClusterTickets(
-      c.id ? await api.getCategoryTicketsById(c.id) : await api.getClusterTickets(c.cluster_label)
-    );
+    setActiveAiContext({ type: "category", label: c.cluster_label });
+    setClusterTickets(await api.getClusterTickets(c.cluster_label));
   };
 
   const closeClusterModal = () => {
@@ -485,18 +483,6 @@ export default function CategoriesView() {
                     )}
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {ENABLE_AI_CAT_SOP && !c.is_locked && (
-                        <button
-                          type="button"
-                          disabled={aiBusyLabel === `rename:${c.cluster_label}`}
-                          onClick={() => void handleAiRenameCategory(c)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 disabled:opacity-50"
-                          title="Suggest a clean category name with AI"
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          {aiBusyLabel === `rename:${c.cluster_label}` ? "..." : "AI Rename"}
-                        </button>
-                      )}
                       {!c.is_locked && (
                         <button
                           onClick={() => handleApproveCategory(c.cluster_label)}
@@ -520,26 +506,12 @@ export default function CategoriesView() {
                           SOP Linked {!c.sop_approved ? "(Unapproved)" : ""}
                         </button>
                       ) : (
-                        <>
-                          {ENABLE_AI_CAT_SOP && (
-                            <button
-                              type="button"
-                              disabled={aiBusyLabel === `sop:${c.cluster_label}`}
-                              onClick={() => void handleAiGenerateSop(c)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-semibold hover:bg-indigo-100 disabled:opacity-50"
-                              title="Generate SOP draft from cluster tickets with AI"
-                            >
-                              <Sparkles className="w-3 h-3" />
-                              {aiBusyLabel === `sop:${c.cluster_label}` ? "Drafting..." : "AI SOP"}
-                            </button>
-                          )}
-                          <button
-                            onClick={() => openNewSopModal({ cluster: c })}
-                            className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
-                          >
-                            + Add SOP
-                          </button>
-                        </>
+                        <button
+                          onClick={() => openNewSopModal({ cluster: c })}
+                          className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
+                        >
+                          + Add SOP
+                        </button>
                       )}
                       <button
                         onClick={() => setDeleteCatTarget(c.cluster_label)}
@@ -898,13 +870,40 @@ export default function CategoriesView() {
             onSubmit={handleSaveSop}
             className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl p-6 space-y-3"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-semibold text-slate-900">
                 {editingSopId ? "Update SOP" : "Create & Publish SOP"}
               </h3>
-              <button type="button" onClick={() => setShowSopModal(false)}>
-                <X className="w-4 h-4 text-slate-500" />
-              </button>
+              <div className="flex items-center gap-2">
+                {ENABLE_AI_CAT_SOP && sopCluster && (
+                  <button
+                    type="button"
+                    disabled={aiBusyLabel === `sop:${sopCluster}`}
+                    onClick={async () => {
+                      setAiBusyLabel(`sop:${sopCluster}`);
+                      setError(null);
+                      try {
+                        const draft = await api.aiDraftSop(sopCluster);
+                        setSopTitle(draft.title);
+                        setSopDomain(draft.domain_item);
+                        setSopRefInput(draft.source_ticket_refs.join(", "));
+                        setSopContent(draft.content);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "AI SOP draft failed");
+                      } finally {
+                        setAiBusyLabel(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 disabled:opacity-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {aiBusyLabel === `sop:${sopCluster}` ? "Generating..." : "Generate SOP with AI"}
+                  </button>
+                )}
+                <button type="button" onClick={() => setShowSopModal(false)}>
+                  <X className="w-4 h-4 text-slate-500" />
+                </button>
+              </div>
             </div>
             <input
               required

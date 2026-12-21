@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useAppContext } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import type { ClusterSummary, SOPDoc, Ticket } from "@/lib/types";
 import ReferencePopup from "./ReferencePopup";
@@ -57,6 +58,8 @@ export default function CategoriesView() {
   const [sopContent, setSopContent] = useState("");
   const [deleteSopTarget, setDeleteSopTarget] = useState<SOPDoc | null>(null);
 
+  const { setActiveAiContext } = useAppContext();
+  const [sopModalId, setSopModalId] = useState<number | null>(null);
   const [popupRef, setPopupRef] = useState<{
     docType: "ticket" | "sop";
     sourceId: number;
@@ -155,18 +158,33 @@ export default function CategoriesView() {
   };
 
   const openClusterTickets = async (c: ClusterSummary) => {
-    if (c.id) {
-      router.push(`/categories/${c.id}`);
-      return;
-    }
     setSelectedCluster(c);
-    router.push(`/categories?category=${encodeURIComponent(c.cluster_label)}`);
-    setClusterTickets(await api.getClusterTickets(c.cluster_label));
+    setActiveAiContext({ type: "category", id: c.id ?? undefined, label: c.cluster_label });
+    const targetUrl = c.id
+      ? `/categories/${c.id}`
+      : `/categories?category=${encodeURIComponent(c.cluster_label)}`;
+    window.history.pushState(null, "", targetUrl);
+    setClusterTickets(
+      c.id ? await api.getCategoryTicketsById(c.id) : await api.getClusterTickets(c.cluster_label)
+    );
   };
 
   const closeClusterModal = () => {
     setSelectedCluster(null);
-    router.push(subTab === "sops" ? "/categories?tab=sops" : "/categories");
+    setActiveAiContext(null);
+    window.history.pushState(null, "", subTab === "sops" ? "/categories?tab=sops" : "/categories");
+  };
+
+  const openSopInPlace = (s: SOPDoc) => {
+    setSopModalId(s.id);
+    setActiveAiContext({ type: "sop", id: s.id, label: s.title });
+    window.history.pushState(null, "", `/sops/${s.id}`);
+  };
+
+  const closeSopInPlace = () => {
+    setSopModalId(null);
+    setActiveAiContext(null);
+    window.history.pushState(null, "", "/categories?tab=sops");
   };
 
   const handleExcludeTicket = async (ticketId: number) => {
@@ -590,7 +608,7 @@ export default function CategoriesView() {
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <button
-                      onClick={() => router.push(`/sops/${s.id}`)}
+                      onClick={() => openSopInPlace(s)}
                       className="text-xs font-semibold text-blue-700 hover:underline text-left truncate block w-full"
                       title={s.title}
                     >
@@ -949,6 +967,14 @@ export default function CategoriesView() {
           docType={popupRef.docType}
           sourceId={popupRef.sourceId}
           onClose={() => setPopupRef(null)}
+        />
+      )}
+
+      {sopModalId !== null && (
+        <ReferencePopup
+          docType="sop"
+          sourceId={sopModalId}
+          onClose={closeSopInPlace}
         />
       )}
     </div>

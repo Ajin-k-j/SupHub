@@ -31,7 +31,7 @@ function isServiceOrTask(reference: string): boolean {
 
 export default function ShiftHomePage() {
   const router = useRouter();
-  const { shift, engineerName } = useAppContext();
+  const { shift, engineerName, setActiveAiContext } = useAppContext();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loadingHome, setLoadingHome] = useState(true);
   const [events, setEvents] = useState<MajorEvent[]>([]);
@@ -146,6 +146,31 @@ export default function ShiftHomePage() {
     );
   });
 
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname === "/") {
+        setSelectedTicketId(null);
+        setActiveAiContext(null);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [setActiveAiContext]);
+
+  const openTicketInPlace = (t: Ticket) => {
+    setSelectedTicketId(t.id);
+    setActiveAiContext({ type: "ticket", id: t.id, ref: t.reference, label: t.summary });
+    window.history.pushState(null, "", `/tickets/${encodeURIComponent(t.reference)}`);
+  };
+
+  const closeTicketInPlace = () => {
+    setSelectedTicketId(null);
+    setActiveAiContext(null);
+    if (window.location.pathname !== "/") {
+      window.history.pushState(null, "", "/");
+    }
+  };
+
   const incidentTickets = filteredTickets.filter((t) => !isServiceOrTask(t.reference));
   const serviceTaskTickets = filteredTickets.filter((t) => isServiceOrTask(t.reference));
 
@@ -178,7 +203,7 @@ export default function ShiftHomePage() {
               {rows.map((t) => (
                 <tr
                   key={t.id}
-                  onClick={() => setSelectedTicketId(t.id)}
+                  onClick={() => openTicketInPlace(t)}
                   className={`cursor-pointer transition ${
                     t.missing_from_latest_import
                       ? "bg-amber-50/70 hover:bg-amber-100/70"
@@ -408,7 +433,7 @@ export default function ShiftHomePage() {
         <TicketDrawer
           ticketId={selectedTicketId}
           engineerName={engineerName}
-          onClose={() => setSelectedTicketId(null)}
+          onClose={closeTicketInPlace}
           onUpdated={async () => {
             const fresh = await api.getTicket(selectedTicketId);
             setTickets((prev) => prev.map((t) => (t.id === fresh.id ? fresh : t)));

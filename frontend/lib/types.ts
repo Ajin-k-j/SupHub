@@ -301,3 +301,26 @@ export interface GuardrailsStatsResponse {
   runtime_counters: Record<string, number>;
   persisted_blocked_requests: number;
 }
+
+export interface AiEntityContext {
+  type: "ticket" | "category" | "sop";
+  id?: number;
+  ref?: string;
+  label?: string;
+}
+
+export interface PipProposedAction {
+  action_type: "create_ticket" | "update_ticket" | "add_investigation_log" | "create_event" | "update_event";
+  title: string;
+  summary: string;
+  payload: Record<string, unknown>;
+}
+
+export interface PipChatResponse {
+  agent_name: string;
+  reply: string;
+  proposed_action: PipProposedAction | null;
+  query_result: Record<string, unknown> | null;
+  missing_resolution_tickets: Array<{ ticket_id: number; reference: string; summary: string }>;
+  telemetry: CopilotTelemetry;
+}

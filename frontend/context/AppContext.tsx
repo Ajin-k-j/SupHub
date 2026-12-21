@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import type { ShiftSession } from "@/lib/types";
+import type { AiEntityContext, ShiftSession } from "@/lib/types";
 
 interface AppContextValue {
   shift: ShiftSession | null;
@@ -10,6 +10,8 @@ interface AppContextValue {
   setEngineerName: (name: string) => void;
   refreshShift: () => Promise<void>;
   switchShift: (code: "S1" | "S2" | "S3") => Promise<ShiftSession>;
+  activeAiContext: AiEntityContext | null;
+  setActiveAiContext: (ctx: AiEntityContext | null) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -17,6 +19,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [shift, setShift] = useState<ShiftSession | null>(null);
   const [engineerName, setEngineerNameState] = useState("Ajin");
+  const [activeAiContext, setActiveAiContext] = useState<AiEntityContext | null>(null);
 
   useEffect(() => {
     try {
@@ -58,7 +61,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider
-      value={{ shift, engineerName, setEngineerName, refreshShift, switchShift }}
+      value={{
+        shift,
+        engineerName,
+        setEngineerName,
+        refreshShift,
+        switchShift,
+        activeAiContext,
+        setActiveAiContext,
+      }}
     >
       {children}
     </AppContext.Provider>

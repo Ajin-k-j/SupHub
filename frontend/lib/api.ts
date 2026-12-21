@@ -1,4 +1,5 @@
 import type {
+  AiEntityContext,
   AuthMeResponse,
   CacheStatsResponse,
   ClusterSummary,
@@ -10,6 +11,7 @@ import type {
   InvestigationLog,
   MajorEvent,
   ModelPricingItem,
+  PipChatResponse,
   SearchMatch,
   SearchMode,
   ShiftSession,
@@ -446,4 +448,29 @@ export const api = {
   getCacheStats: () => request<CacheStatsResponse>("/api/metrics/cache"),
   clearCache: () => request<{ deleted_cache_entries: number }>("/api/metrics/cache", { method: "DELETE" }),
   getGuardrailsStats: () => request<GuardrailsStatsResponse>("/api/metrics/guardrails"),
+
+  pipChat: (payload: {
+    message: string;
+    chat_history: Array<{ role: "user" | "assistant"; content: string }>;
+    context: AiEntityContext | null;
+  }) =>
+    request<PipChatResponse>("/api/agent/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  pipExecute: (payload: {
+    action_type: string;
+    payload: Record<string, unknown>;
+    engineer_name: string;
+  }) =>
+    request<{ status: string; entity: string; id?: number; reference?: string; title?: string }>(
+      "/api/agent/execute",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }
+    ),
 };

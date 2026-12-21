@@ -1,7 +1,7 @@
 import json
 from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.ai.indexer import build_cluster_summaries, cluster_tickets_by_domain, index_sop, is_service_or_task
 from app.db.database import get_db
@@ -63,6 +63,7 @@ def get_knowledge_stats(db: Session = Depends(get_db)):
 def get_uncategorized_closed_incidents(db: Session = Depends(get_db)):
     tickets = (
         db.query(Ticket)
+        .options(selectinload(Ticket.logs))
         .filter(Ticket.cluster_label.is_(None))
         .order_by(Ticket.id.desc())
         .all()
@@ -97,6 +98,7 @@ def get_category_tickets_by_id(category_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Category not found")
     return (
         db.query(Ticket)
+        .options(selectinload(Ticket.logs))
         .filter(Ticket.cluster_label == cat.name)
         .order_by(Ticket.id.desc())
         .all()
@@ -162,6 +164,7 @@ def approve_ticket_in_category(ticket_id: int, db: Session = Depends(get_db)):
 def get_cluster_tickets(cluster_label: str, db: Session = Depends(get_db)):
     return (
         db.query(Ticket)
+        .options(selectinload(Ticket.logs))
         .filter(Ticket.cluster_label == cluster_label)
         .order_by(Ticket.id.desc())
         .all()

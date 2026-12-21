@@ -1,7 +1,7 @@
 from datetime import datetime
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.ai.copilot import run_ticket_copilot, run_ticket_copilot_chat
 from app.ai.guardrails import GuardrailViolationError
@@ -202,7 +202,7 @@ def list_tickets(
     q: str | None = Query(default=None, max_length=300),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Ticket)
+    query = db.query(Ticket).options(selectinload(Ticket.logs))
     if status:
         query = query.filter(Ticket.status == status.upper())
     if is_historical is not None:

@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.ai.indexer import index_major_event
 from app.db.database import get_db
@@ -26,7 +26,12 @@ router = APIRouter(
 
 @router.get("", response_model=list[MajorEventOut])
 def list_major_events(db: Session = Depends(get_db)):
-    return db.query(MajorEvent).order_by(MajorEvent.event_date.desc(), MajorEvent.id.desc()).all()
+    return (
+        db.query(MajorEvent)
+        .options(selectinload(MajorEvent.tasks))
+        .order_by(MajorEvent.event_date.desc(), MajorEvent.id.desc())
+        .all()
+    )
 
 
 @router.post("", response_model=MajorEventOut)

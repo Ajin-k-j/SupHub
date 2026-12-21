@@ -1,4 +1,5 @@
 from collections.abc import Generator
+import os
 from urllib.parse import urlparse
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -17,16 +18,22 @@ def build_engine(database_url: str | None = None):
 
     parsed = urlparse(url)
     is_tx_pooler = parsed.port == 6543 or "pooler.supabase.com" in (parsed.hostname or "")
-    if is_tx_pooler and parsed.port == 6543:
-        # Supavisor Transaction Mode (port 6543) does not support server-side prepared statements
-        return create_engine(
-            url,
-            poolclass=NullPool,
-            connect_args={"prepare_threshold": None},
-            future=True,
-        )
+    is_serverless = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+    connect_args = {"prepare_threshold": None} if (is_tx_pooler and parsed.port == 6543) else {}
 
-    return create_engine(url, pool_pre_ping=True, future=True)
+    if is_serverless and is_tx_pooler and parsed.port == 6543:
+        # On serverless functions (Vercel), use NullPool so connections close cleanly per invocation
+        return create_engine(url, poolclass=NullPool, connect_args=connect_args, future=True)
+
+    # On persistent servers (local uvicorn / Render), reuse pooled connections to avoid TLS handshake per request
+    return create_engine(
+        url,
+        pool_size=5,
+        max_overflow=5,
+        pool_pre_ping=True,
+        connect_args=connect_args,
+        future=True,
+    )
 
 
 engine = build_engine()

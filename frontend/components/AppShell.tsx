@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAppContext } from "@/context/AppContext";
+import PipAgentWidget from "./PipAgentWidget";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: LayoutDashboard },
@@ -174,6 +175,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1 p-6 overflow-y-auto">{children}</main>
       </div>
+
+      <PipAgentWidget />
 
       {pendingShiftCode && (
         <div

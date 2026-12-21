@@ -363,3 +363,87 @@ def test_pgvector_cosine_distance_compiles_for_postgresql_dialect():
     compiled_cache = str(stmt_cache.compile(dialect=postgresql.dialect()))
     assert "<=>" in compiled_cache
 
+
+def test_pip_agent_db_query_and_confirmed_action_no_delete(env_setup, monkeypatch: pytest.MonkeyPatch):
+    def fake_chat_lcel(self, prompt, variables, temperature=0.0, max_tokens=1600, json_mode=False):
+        q = variables.get("question", "")
+        if "query_result" in variables:
+            return LLMResponse(
+                content="There are 1 open Marketplace ticket(s) matching your query.",
+                prompt_tokens=100,
+                cached_tokens=0,
+                completion_tokens=20,
+                total_tokens=120,
+                is_estimated=False,
+                model="openai/gpt-oss-120b",
+                provider="groq",
+            )
+        if "how many" in q.lower():
+            payload = {
+                "intent": "query_db",
+                "reply": "",
+                "db_query": {"entity": "tickets", "item_name": "Marketplace", "aggregate": "count"},
+                "proposed_action": None,
+            }
+        else:
+            payload = {
+                "intent": "propose_action",
+                "reply": "I have prepared a resolution log entry for #930001. Please approve to save.",
+                "db_query": None,
+                "proposed_action": {
+                    "action_type": "add_investigation_log",
+                    "title": "Add Resolution Log",
+                    "summary": "Log IFS resolution for #930001",
+                    "payload": {"reference": "930001", "log_type": "Resolution", "content": "Cleared gateway cache."},
+                },
+            }
+        return LLMResponse(
+            content=json.dumps(payload),
+            prompt_tokens=120,
+            cached_tokens=0,
+            completion_tokens=40,
+            total_tokens=160,
+            is_estimated=False,
+            model="openai/gpt-oss-120b",
+            provider="groq",
+        )
+
+    monkeypatch.setattr("app.ai.llm_client.GroqLLMClient.chat_lcel", fake_chat_lcel)
+    monkeypatch.setenv("GROQ_API_KEY", "fake-key")
+    get_settings.cache_clear()
+
+    with TestClient(app, headers={"X-Demo-Key": "test-demo-key"}) as c:
+        c.post(
+            "/api/tickets",
+            json={
+                "reference": "930001",
+                "item_name": "Marketplace",
+                "category": "INCIDENT",
+                "summary": "Marketplace sync timeout",
+                "description": "Order sync delayed",
+            },
+        )
+        # 1. DB Query intent
+        q_res = c.post("/api/agent/chat", json={"message": "How many Marketplace tickets exist?"})
+        assert q_res.status_code == 200
+        assert q_res.json()["query_result"]["total_count"] == 1
+        assert "1 open Marketplace" in q_res.json()["reply"]
+
+        # 2. Propose action -> Execute with confirmation
+        p_res = c.post("/api/agent/chat", json={"message": "Log resolution for #930001: Cleared gateway cache."})
+        assert p_res.status_code == 200
+        act = p_res.json()["proposed_action"]
+        assert act["action_type"] == "add_investigation_log"
+
+        ex_res = c.post(
+            "/api/agent/execute",
+            json={"action_type": act["action_type"], "payload": act["payload"], "engineer_name": "Ajin"},
+        )
+        assert ex_res.status_code == 200
+        assert ex_res.json()["entity"] == "investigation_log"
+
+        # 3. Delete action must be rejected
+        del_res = c.post("/api/agent/execute", json={"action_type": "delete_ticket", "payload": {"reference": "930001"}})
+        assert del_res.status_code == 400
+
+

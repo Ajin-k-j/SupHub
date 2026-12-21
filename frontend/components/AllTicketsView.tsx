@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Search, Sparkles, Ticket as TicketIcon } from "lucide-react";
+import { useAppContext } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import type { Ticket } from "@/lib/types";
 import { TableSkeleton } from "./Skeletons";
@@ -18,8 +19,34 @@ function isServiceOrTask(ref: string): boolean {
 }
 
 export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
+  const { setActiveAiContext } = useAppContext();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname === "/tickets") {
+        setSelectedTicketId(null);
+        setActiveAiContext(null);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [setActiveAiContext]);
+
+  const openTicketInPlace = (t: Ticket) => {
+    setSelectedTicketId(t.id);
+    setActiveAiContext({ type: "ticket", id: t.id, ref: t.reference, label: t.summary });
+    window.history.pushState(null, "", `/tickets/${encodeURIComponent(t.reference)}`);
+  };
+
+  const closeTicketInPlace = () => {
+    setSelectedTicketId(null);
+    setActiveAiContext(null);
+    if (window.location.pathname !== "/tickets") {
+      window.history.pushState(null, "", "/tickets");
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
@@ -164,7 +191,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
                 {filtered.map((t) => (
                   <tr
                     key={t.id}
-                    onClick={() => setSelectedTicketId(t.id)}
+                    onClick={() => openTicketInPlace(t)}
                     className="cursor-pointer hover:bg-slate-50 transition"
                   >
                     <td className="p-3 font-mono font-semibold text-blue-700">
@@ -204,7 +231,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
         <TicketDrawer
           ticketId={selectedTicketId}
           engineerName={engineerName}
-          onClose={() => setSelectedTicketId(null)}
+          onClose={closeTicketInPlace}
           onUpdated={async () => {
             const fresh = await api.getTicket(selectedTicketId);
             setTickets((prev) => prev.map((t) => (t.id === fresh.id ? fresh : t)));

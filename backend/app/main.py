@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.ai.cost_tracker import seed_pricing_config
 from app.api import (
+    routes_agent,
     routes_auth,
     routes_events,
     routes_metrics,
@@ -92,6 +93,7 @@ async def request_id_and_logging_middleware(request: Request, call_next):
 
 
 app.include_router(routes_auth.router)
+app.include_router(routes_agent.router)
 app.include_router(routes_shifts.router)
 app.include_router(routes_tickets.router)
 app.include_router(routes_events.router)

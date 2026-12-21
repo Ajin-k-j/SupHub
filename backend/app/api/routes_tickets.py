@@ -220,6 +220,70 @@ def list_tickets(
     return query.order_by(Ticket.updated_at.desc(), Ticket.id.desc()).limit(1000).all()
 
 
+@router.get("/paged")
+def list_tickets_paged(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=15, ge=1, le=100),
+    status: str | None = None,
+    ticket_type: str | None = None,  # INCIDENT | SERVICE_TASK
+    item_name: str | None = None,
+    source: str | None = None,
+    q: str | None = Query(default=None, max_length=300),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Ticket)
+    if status and status.upper() != "ALL":
+        query = query.filter(Ticket.status == status.upper())
+    if ticket_type == "SERVICE_TASK":
+        query = query.filter(
+            (Ticket.reference.ilike("T%")) | (Ticket.reference.ilike("S%"))
+        )
+    elif ticket_type == "INCIDENT":
+        query = query.filter(
+            ~(Ticket.reference.ilike("T%")) & ~(Ticket.reference.ilike("S%"))
+        )
+    if item_name and item_name != "ALL":
+        query = query.filter(Ticket.item_name == item_name)
+    if source and source != "ALL":
+        query = query.filter(Ticket.source == source)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        query = query.filter(
+            (Ticket.reference.ilike(like))
+            | (Ticket.summary.ilike(like))
+            | (Ticket.item_name.ilike(like))
+            | (Ticket.assigned_user_name.ilike(like))
+            | (Ticket.description.ilike(like))
+        )
+
+    total = query.count()
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    offset = (page - 1) * page_size
+    items = (
+        query.options(selectinload(Ticket.logs))
+        .order_by(Ticket.updated_at.desc(), Ticket.id.desc())
+        .offset(offset)
+        .limit(page_size)
+        .all()
+    )
+    distinct_items = [
+        r[0]
+        for r in db.query(Ticket.item_name)
+        .filter(Ticket.item_name != "")
+        .distinct()
+        .order_by(Ticket.item_name.asc())
+        .all()
+    ]
+    return {
+        "items": [TicketOut.model_validate(t) for t in items],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+        "available_items": distinct_items,
+    }
+
+
 @router.delete("/shift-active", dependencies=[Depends(require_roles("admin"))])
 def clear_shift_active_tickets(db: Session = Depends(get_db)):
     """

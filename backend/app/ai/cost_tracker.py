@@ -239,6 +239,7 @@ def get_cost_metrics(db: Session) -> dict:
     miss_llm_shadow: list[float] = []
     ai_request_count = 0
     ai_cache_hits = 0
+    by_model: dict[str, dict] = {}
 
     for r in logs:
         outcome_counts[r.outcome] = outcome_counts.get(r.outcome, 0) + 1
@@ -246,6 +247,27 @@ def get_cost_metrics(db: Session) -> dict:
             estimated_rows += 1
         if r.latency_ms > 0:
             latencies.append(r.latency_ms)
+
+        if r.model_id:
+            m_entry = by_model.setdefault(
+                r.model_id,
+                {
+                    "prompt_tokens": 0,
+                    "cached_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "actual_cost_usd": 0.0,
+                    "shadow_cost_usd": 0.0,
+                    "calls": 0,
+                },
+            )
+            m_entry["prompt_tokens"] += r.prompt_tokens
+            m_entry["cached_tokens"] += r.cached_tokens
+            m_entry["completion_tokens"] += r.completion_tokens
+            m_entry["total_tokens"] += r.total_tokens
+            m_entry["actual_cost_usd"] = round(m_entry["actual_cost_usd"] + r.actual_cost_usd, 6)
+            m_entry["shadow_cost_usd"] = round(m_entry["shadow_cost_usd"] + r.shadow_cost_usd, 6)
+            m_entry["calls"] += 1
 
         if r.operation in llm_ops:
             ai_request_count += 1
@@ -346,6 +368,11 @@ def get_cost_metrics(db: Session) -> dict:
             "llm_calls_cap": settings.DAILY_LLM_CALL_CAP,
             "embed_tokens_used": embed_used,
             "embed_tokens_cap": settings.DAILY_EMBED_TOKEN_CAP,
+        },
+        "by_model": by_model,
+        "active_models": {
+            "llm_model": settings.LLM_MODEL,
+            "embedding_model": settings.EMBEDDING_MODEL,
         },
         "projected_per_1k_requests": {
             "baseline_0_cache": {

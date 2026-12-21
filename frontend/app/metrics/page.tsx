@@ -269,6 +269,7 @@ export default function MetricsPage() {
                 <th className="py-2 pr-3">Provider</th>
                 <th className="py-2 pr-3">Model ID</th>
                 <th className="py-2 pr-3">Type</th>
+                <th className="py-2 pr-3">Input / Output Tokens</th>
                 <th className="py-2 pr-3">Actual In / Out ($/1M)</th>
                 <th className="py-2 pr-3">Ref In / Out ($/1M)</th>
                 <th className="py-2">Tier Mode</th>
@@ -276,38 +277,49 @@ export default function MetricsPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {pricing
-                .filter((row) => row.provider !== "openai")
-                .map((row) => (
-                <tr key={row.model_id}>
-                  <td className="py-2.5 pr-3 font-medium text-slate-700">{row.provider}</td>
-                  <td className="py-2.5 pr-3 font-mono text-slate-900">{row.model_id}</td>
-                  <td className="py-2.5 pr-3 uppercase text-slate-500">{row.model_type}</td>
-                  <td className="py-2.5 pr-3">
-                    ${row.actual_input_per_1m_usd.toFixed(3)} / ${row.actual_output_per_1m_usd.toFixed(3)}
-                  </td>
-                  <td className="py-2.5 pr-3 text-slate-500">
-                    ${row.reference_input_per_1m_usd.toFixed(3)} / ${row.reference_output_per_1m_usd.toFixed(3)}
-                  </td>
-                  <td className="py-2.5">
-                    <button
-                      type="button"
-                      disabled={savingModel === row.model_id}
-                      onClick={() => handleToggleFreeTier(row)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
-                        row.is_free_tier
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                          : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
-                      }`}
-                    >
-                      {savingModel === row.model_id
-                        ? "Saving..."
-                        : row.is_free_tier
-                        ? "Free Tier ($0)"
-                        : "Paid Rate"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                .filter((row) => {
+                  const activeLlm = cost?.active_models?.llm_model;
+                  const activeEmb = cost?.active_models?.embedding_model;
+                  const used = Boolean(cost?.by_model?.[row.model_id]?.calls);
+                  return row.model_id === activeLlm || row.model_id === activeEmb || used;
+                })
+                .map((row) => {
+                  const usage = cost?.by_model?.[row.model_id];
+                  return (
+                    <tr key={row.model_id}>
+                      <td className="py-2.5 pr-3 font-medium text-slate-700">{row.provider}</td>
+                      <td className="py-2.5 pr-3 font-mono text-slate-900">{row.model_id}</td>
+                      <td className="py-2.5 pr-3 uppercase text-slate-500">{row.model_type}</td>
+                      <td className="py-2.5 pr-3 font-mono text-slate-700">
+                        {(usage?.prompt_tokens ?? 0).toLocaleString()} / {(usage?.completion_tokens ?? 0).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        ${row.actual_input_per_1m_usd.toFixed(3)} / ${row.actual_output_per_1m_usd.toFixed(3)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-500">
+                        ${row.reference_input_per_1m_usd.toFixed(3)} / ${row.reference_output_per_1m_usd.toFixed(3)}
+                      </td>
+                      <td className="py-2.5">
+                        <button
+                          type="button"
+                          disabled={savingModel === row.model_id}
+                          onClick={() => handleToggleFreeTier(row)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                            row.is_free_tier
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                              : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+                          }`}
+                        >
+                          {savingModel === row.model_id
+                            ? "Saving..."
+                            : row.is_free_tier
+                            ? "Free Tier ($0)"
+                            : "Paid Rate"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
             </tbody>
           </table>
         </div>

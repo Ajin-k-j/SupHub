@@ -188,7 +188,7 @@ export default function SupAiSidebar({ open, onOpen, onClose }: SupAiSidebarProp
         type="button"
         onClick={onOpen}
         aria-label="Open Sup AI"
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg hover:shadow-xl hover:scale-[1.03] transition text-xs font-semibold"
+        className="fixed bottom-5 right-5 z-[60] inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg hover:shadow-xl hover:scale-[1.03] transition text-xs font-semibold"
       >
         <Sparkles className="w-4 h-4" />
         <span>Sup AI</span>
@@ -200,8 +200,8 @@ export default function SupAiSidebar({ open, onOpen, onClose }: SupAiSidebarProp
     <aside
       className={
         fullscreen
-          ? "fixed inset-0 z-50 bg-white flex flex-col"
-          : "w-full sm:w-[390px] xl:w-[430px] h-screen bg-white border-l border-slate-200 flex flex-col shrink-0 z-30"
+          ? "fixed inset-0 z-[70] bg-white flex flex-col"
+          : "w-full sm:w-[390px] xl:w-[430px] h-screen bg-white border-l border-slate-200 flex flex-col shrink-0 z-[60]"
       }
     >
       {/* Header */}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Search, Ticket as TicketIcon } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, Search, Ticket as TicketIcon } from "lucide-react";
 import { useAppContext } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import type { Ticket } from "@/lib/types";
@@ -13,15 +13,56 @@ interface AllTicketsViewProps {
   onChanged: () => void;
 }
 
-function isServiceOrTask(ref: string): boolean {
-  const r = (ref || "").trim().toUpperCase();
-  return r.startsWith("T") || r.startsWith("S");
-}
+const PAGE_SIZE = 15;
 
 export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
   const { setActiveAiContext } = useAppContext();
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [availableItems, setAvailableItems] = useState<string[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "INCIDENT" | "SERVICE_TASK">("ALL");
+  const [itemFilter, setItemFilter] = useState<string>("ALL");
+  const [sourceFilter, setSourceFilter] = useState<string>("ALL");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(q);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const loadTickets = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.listTicketsPaged({
+        page,
+        page_size: PAGE_SIZE,
+        status: statusFilter,
+        ticket_type: typeFilter,
+        item_name: itemFilter,
+        source: sourceFilter,
+        q: debouncedQ,
+      });
+      setTickets(res.items);
+      setTotal(res.total);
+      setTotalPages(res.total_pages);
+      setAvailableItems(res.available_items);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, statusFilter, typeFilter, itemFilter, sourceFilter, debouncedQ]);
+
+  useEffect(() => {
+    void loadTickets();
+  }, [loadTickets]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -47,55 +88,9 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
       window.history.pushState(null, "", "/tickets");
     }
   };
-  const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
-  const [typeFilter, setTypeFilter] = useState<"ALL" | "INCIDENT" | "SERVICE_TASK">("ALL");
-  const [itemFilter, setItemFilter] = useState<string>("ALL");
-  const [sourceFilter, setSourceFilter] = useState<string>("ALL");
 
-  const loadTickets = async () => {
-    setLoading(true);
-    try {
-      setTickets(await api.listTickets());
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadTickets();
-  }, []);
-
-  const uniqueItems = useMemo(() => {
-    const set = new Set<string>();
-    for (const t of tickets) {
-      if (t.item_name.trim()) set.add(t.item_name.trim());
-    }
-    return Array.from(set).sort();
-  }, [tickets]);
-
-  const filtered = useMemo(() => {
-    return tickets.filter((t) => {
-      if (statusFilter !== "ALL" && t.status.toUpperCase() !== statusFilter) return false;
-      const svc = isServiceOrTask(t.reference);
-      if (typeFilter === "INCIDENT" && svc) return false;
-      if (typeFilter === "SERVICE_TASK" && !svc) return false;
-      if (itemFilter !== "ALL" && t.item_name.trim() !== itemFilter) return false;
-      if (sourceFilter !== "ALL" && t.source !== sourceFilter) return false;
-      if (q.trim()) {
-        const ql = q.toLowerCase();
-        const match =
-          t.reference.toLowerCase().includes(ql) ||
-          t.summary.toLowerCase().includes(ql) ||
-          t.item_name.toLowerCase().includes(ql) ||
-          t.assigned_user_name.toLowerCase().includes(ql) ||
-          t.description.toLowerCase().includes(ql);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [tickets, q, statusFilter, typeFilter, itemFilter, sourceFilter]);
+  const startRow = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const endRow = Math.min(total, page * PAGE_SIZE);
 
   return (
     <div className="space-y-5">
@@ -103,7 +98,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
             <TicketIcon className="w-4 h-4 text-blue-600" />
-            All Tickets ({filtered.length} of {tickets.length})
+            All Tickets ({total.toLocaleString()})
           </h2>
         </div>
 
@@ -121,7 +116,10 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as "ALL" | "OPEN" | "CLOSED")}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as "ALL" | "OPEN" | "CLOSED");
+              setPage(1);
+            }}
             className="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
           >
             <option value="ALL">All Statuses</option>
@@ -131,7 +129,10 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
 
           <select
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as "ALL" | "INCIDENT" | "SERVICE_TASK")}
+            onChange={(e) => {
+              setTypeFilter(e.target.value as "ALL" | "INCIDENT" | "SERVICE_TASK");
+              setPage(1);
+            }}
             className="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
           >
             <option value="ALL">All Types</option>
@@ -141,11 +142,14 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
 
           <select
             value={itemFilter}
-            onChange={(e) => setItemFilter(e.target.value)}
+            onChange={(e) => {
+              setItemFilter(e.target.value);
+              setPage(1);
+            }}
             className="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
           >
             <option value="ALL">All Items / Domains</option>
-            {uniqueItems.map((it) => (
+            {availableItems.map((it) => (
               <option key={it} value={it}>
                 {it}
               </option>
@@ -154,7 +158,10 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
 
           <select
             value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setPage(1);
+            }}
             className="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
           >
             <option value="ALL">All Sources</option>
@@ -168,7 +175,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         {loading ? (
           <TableSkeleton rows={8} cols={6} />
-        ) : filtered.length === 0 ? (
+        ) : tickets.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
             No tickets match the selected filters.
           </div>
@@ -188,7 +195,7 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.map((t) => (
+                {tickets.map((t) => (
                   <tr
                     key={t.id}
                     onClick={() => openTicketInPlace(t)}
@@ -218,6 +225,35 @@ export default function AllTicketsView({ engineerName }: AllTicketsViewProps) {
             </table>
           </div>
         )}
+
+        {/* Pagination Footer */}
+        <div className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <span>
+            Showing <strong>{startRow}</strong>–<strong>{endRow}</strong> of{" "}
+            <strong>{total.toLocaleString()}</strong>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-medium hover:bg-slate-100 disabled:opacity-40"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Prev
+            </button>
+            <span className="font-medium text-slate-700">
+              Page {page} of {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-medium hover:bg-slate-100 disabled:opacity-40"
+            >
+              Next <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
 
       {selectedTicketId !== null && (

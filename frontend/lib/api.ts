@@ -11,6 +11,7 @@ import type {
   InvestigationLog,
   MajorEvent,
   ModelPricingItem,
+  PagedTicketsResponse,
   PipChatResponse,
   SearchMatch,
   SearchMode,
@@ -75,6 +76,27 @@ export const api = {
     if (params?.q) sp.set("q", params.q);
     const qs = sp.toString();
     return request<Ticket[]>(`/api/tickets${qs ? `?${qs}` : ""}`);
+  },
+
+  listTicketsPaged: (params?: {
+    page?: number;
+    page_size?: number;
+    status?: string;
+    ticket_type?: string;
+    item_name?: string;
+    source?: string;
+    q?: string;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.page_size) sp.set("page_size", String(params.page_size));
+    if (params?.status && params.status !== "ALL") sp.set("status", params.status);
+    if (params?.ticket_type && params.ticket_type !== "ALL") sp.set("ticket_type", params.ticket_type);
+    if (params?.item_name && params.item_name !== "ALL") sp.set("item_name", params.item_name);
+    if (params?.source && params.source !== "ALL") sp.set("source", params.source);
+    if (params?.q?.trim()) sp.set("q", params.q.trim());
+    const qs = sp.toString();
+    return request<PagedTicketsResponse>(`/api/tickets/paged${qs ? `?${qs}` : ""}`);
   },
 
   importIfsFile: (file: File, importMode: "SHIFT_START" | "HANDOVER_REFRESH" | "HISTORICAL_DUMP") => {

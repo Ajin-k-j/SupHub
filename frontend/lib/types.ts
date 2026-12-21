@@ -269,6 +269,22 @@ export interface CostMetricsResponse {
     embed_tokens_used: number;
     embed_tokens_cap: number;
   };
+  by_model?: Record<
+    string,
+    {
+      prompt_tokens: number;
+      cached_tokens: number;
+      completion_tokens: number;
+      total_tokens: number;
+      actual_cost_usd: number;
+      shadow_cost_usd: number;
+      calls: number;
+    }
+  >;
+  active_models?: {
+    llm_model: string;
+    embedding_model: string;
+  };
   projected_per_1k_requests: {
     baseline_0_cache: { actual_usd: number; shadow_usd: number };
     observed_blended: { actual_usd: number; shadow_usd: number };
@@ -295,6 +311,15 @@ export interface CacheStatsResponse {
   total_entries: number;
   active_entries: number;
   total_cache_hits: number;
+}
+
+export interface PagedTicketsResponse {
+  items: Ticket[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  available_items: string[];
 }
 
 export interface GuardrailsStatsResponse {

@@ -6,6 +6,8 @@ import ReferencePopup from "@/components/ReferencePopup";
 import { api } from "@/lib/api";
 import type { SearchMatch, SearchMode } from "@/lib/types";
 
+const AUTO_SEARCH_ENABLED = process.env.NEXT_PUBLIC_ENABLE_AUTO_SEARCH === "true";
+
 export default function GlobalSearchPage() {
   const [globalQuery, setGlobalQuery] = useState("");
   const [globalMode, setGlobalMode] = useState<SearchMode>("hybrid");
@@ -17,6 +19,7 @@ export default function GlobalSearchPage() {
   } | null>(null);
 
   useEffect(() => {
+    if (!AUTO_SEARCH_ENABLED) return;
     if (!globalQuery.trim()) {
       setGlobalResults([]);
       return;

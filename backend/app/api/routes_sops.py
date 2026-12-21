@@ -1,9 +1,11 @@
 import json
 from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, load_only, selectinload
 
-from app.ai.indexer import build_cluster_summaries, cluster_tickets_by_domain, index_sop, is_service_or_task
+from app.ai.indexer import build_cluster_summaries, cluster_tickets_by_domain, index_sop, is_service_or_task, strip_html
+from app.ai.llm_client import get_llm
 from app.db.database import get_db
 from app.db.models import SOPDoc, Ticket, TicketCategory
 from app.schemas import (
@@ -18,7 +20,7 @@ from app.schemas import (
     TicketOut,
 )
 
-from app.security import require_roles
+from app.security import rate_limit_dependency, require_roles
 
 router = APIRouter(
     prefix="/api/sops",
@@ -287,3 +289,92 @@ def delete_sop(sop_id: int, db: Session = Depends(get_db)):
     db.delete(sop)
     db.commit()
     return {"deleted": True}
+
+
+class AiCategoryRequest(BaseModel):
+    cluster_label: str = Field(..., min_length=1, max_length=160)
+
+
+@router.post("/categories/ai-suggest-name", dependencies=[Depends(rate_limit_dependency("ai"))])
+def ai_suggest_category_name(payload: AiCategoryRequest, db: Session = Depends(get_db)):
+    tickets = (
+        db.query(Ticket)
+        .options(load_only(Ticket.reference, Ticket.summary, Ticket.item_name))
+        .filter(Ticket.cluster_label == payload.cluster_label)
+        .limit(10)
+        .all()
+    )
+    if not tickets:
+        raise HTTPException(status_code=404, detail="No tickets found in this category")
+    samples = "\n".join(f"- [{t.item_name}] {t.summary}" for t in tickets)
+    llm = get_llm()
+    res = llm.chat(
+        messages=[
+            {
+                "role": "system",
+                "content": "You name incident categories. Return ONLY a concise 2-4 word Title Case category name based on these tickets. No quotes, no punctuation.",
+            },
+            {"role": "user", "content": samples},
+        ],
+        temperature=0.0,
+        max_tokens=30,
+    )
+    suggested = res.content.strip().strip('"').strip("'")[:120]
+    return {"old_label": payload.cluster_label, "suggested_label": suggested or payload.cluster_label}
+
+
+@router.post("/ai-draft", dependencies=[Depends(rate_limit_dependency("ai"))])
+def ai_draft_sop(payload: AiCategoryRequest, db: Session = Depends(get_db)):
+    tickets = (
+        db.query(Ticket)
+        .options(selectinload(Ticket.logs))
+        .filter(Ticket.cluster_label == payload.cluster_label)
+        .order_by(Ticket.id.desc())
+        .limit(8)
+        .all()
+    )
+    if not tickets:
+        raise HTTPException(status_code=404, detail="No tickets found in this category")
+    lines: list[str] = []
+    refs: list[str] = []
+    domain = tickets[0].item_name or "General"
+    for t in tickets:
+        refs.append(t.reference)
+        log_txt = "; ".join(f"[{lg.log_type}] {strip_html(lg.content)[:200]}" for lg in t.logs[:3])
+        lines.append(
+            f"Ticket #{t.reference} ({t.item_name}): {t.summary}\n"
+            f"  Desc: {strip_html(t.description)[:250]}\n"
+            f"  Logs: {log_txt or 'None'}"
+        )
+
+    llm = get_llm()
+    res = llm.chat(
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Draft a clear, actionable support SOP / Runbook from the resolved tickets below. "
+                    'Return JSON with {"title": "SOP: ...", "content": "1. Symptoms...\\n2. Root Cause...\\n3. Resolution Steps..."}.'
+                ),
+            },
+            {"role": "user", "content": "\n".join(lines)},
+        ],
+        temperature=0.0,
+        max_tokens=1000,
+        json_mode=True,
+    )
+    try:
+        parsed = json.loads(res.content.strip())
+        title = str(parsed.get("title") or f"SOP: {payload.cluster_label}")[:240]
+        content = str(parsed.get("content") or res.content.strip())
+    except Exception:
+        title = f"SOP: {payload.cluster_label}"
+        content = res.content.strip()
+
+    return {
+        "title": title,
+        "domain_item": domain,
+        "cluster_label": payload.cluster_label,
+        "content": content,
+        "source_ticket_refs": refs,
+    }

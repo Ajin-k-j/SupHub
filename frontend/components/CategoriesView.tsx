@@ -12,9 +12,12 @@ import {
   Lock,
   Plus,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
+
+const ENABLE_AI_CAT_SOP = process.env.NEXT_PUBLIC_ENABLE_AI_CATEGORY_SOP !== "false";
 import { useAppContext } from "@/context/AppContext";
 import { api } from "@/lib/api";
 import type { ClusterSummary, SOPDoc, Ticket } from "@/lib/types";
@@ -57,6 +60,7 @@ export default function CategoriesView() {
   const [sopRefInput, setSopRefInput] = useState("");
   const [sopContent, setSopContent] = useState("");
   const [deleteSopTarget, setDeleteSopTarget] = useState<SOPDoc | null>(null);
+  const [aiBusyLabel, setAiBusyLabel] = useState<string | null>(null);
 
   const { setActiveAiContext } = useAppContext();
   const [sopModalId, setSopModalId] = useState<number | null>(null);
@@ -87,7 +91,7 @@ export default function CategoriesView() {
     loadData();
   }, []);
 
-  // Sync URL ?tab=sops and ?category=... so Categories have shareable URLs
+  // Sync URL ?tab=sops and ?category=... on initial load; handle browser back via popstate
   useEffect(() => {
     const tabParam = searchParams.get("tab");
     if (tabParam === "sops") setSubTab("sops");
@@ -99,11 +103,54 @@ export default function CategoriesView() {
         setSelectedCluster(found);
         api.getClusterTickets(found.cluster_label).then(setClusterTickets);
       }
-    } else if (!catParam && selectedCluster) {
-      setSelectedCluster(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, clusters]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname === "/categories") {
+        setSelectedCluster(null);
+        setSopModalId(null);
+        setActiveAiContext(null);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [setActiveAiContext]);
+
+  const handleAiRenameCategory = async (c: ClusterSummary) => {
+    setAiBusyLabel(`rename:${c.cluster_label}`);
+    setError(null);
+    try {
+      const res = await api.aiSuggestCategoryName(c.cluster_label);
+      setRenamingCluster(c.cluster_label);
+      setRenameValue(res.suggested_label);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "AI rename failed");
+    } finally {
+      setAiBusyLabel(null);
+    }
+  };
+
+  const handleAiGenerateSop = async (c: ClusterSummary) => {
+    setAiBusyLabel(`sop:${c.cluster_label}`);
+    setError(null);
+    try {
+      const draft = await api.aiDraftSop(c.cluster_label);
+      setEditingSopId(null);
+      setSopTitle(draft.title);
+      setSopDomain(draft.domain_item);
+      setSopCluster(draft.cluster_label);
+      setSopRefInput(draft.source_ticket_refs.join(", "));
+      setSopContent(draft.content);
+      setShowSopModal(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "AI SOP draft failed");
+    } finally {
+      setAiBusyLabel(null);
+    }
+  };
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -437,7 +484,19 @@ export default function CategoriesView() {
                       </div>
                     )}
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {ENABLE_AI_CAT_SOP && !c.is_locked && (
+                        <button
+                          type="button"
+                          disabled={aiBusyLabel === `rename:${c.cluster_label}`}
+                          onClick={() => void handleAiRenameCategory(c)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 disabled:opacity-50"
+                          title="Suggest a clean category name with AI"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          {aiBusyLabel === `rename:${c.cluster_label}` ? "..." : "AI Rename"}
+                        </button>
+                      )}
                       {!c.is_locked && (
                         <button
                           onClick={() => handleApproveCategory(c.cluster_label)}
@@ -461,12 +520,26 @@ export default function CategoriesView() {
                           SOP Linked {!c.sop_approved ? "(Unapproved)" : ""}
                         </button>
                       ) : (
-                        <button
-                          onClick={() => openNewSopModal({ cluster: c })}
-                          className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
-                        >
-                          + Add SOP
-                        </button>
+                        <>
+                          {ENABLE_AI_CAT_SOP && (
+                            <button
+                              type="button"
+                              disabled={aiBusyLabel === `sop:${c.cluster_label}`}
+                              onClick={() => void handleAiGenerateSop(c)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-semibold hover:bg-indigo-100 disabled:opacity-50"
+                              title="Generate SOP draft from cluster tickets with AI"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              {aiBusyLabel === `sop:${c.cluster_label}` ? "Drafting..." : "AI SOP"}
+                            </button>
+                          )}
+                          <button
+                            onClick={() => openNewSopModal({ cluster: c })}
+                            className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
+                          >
+                            + Add SOP
+                          </button>
+                        </>
                       )}
                       <button
                         onClick={() => setDeleteCatTarget(c.cluster_label)}

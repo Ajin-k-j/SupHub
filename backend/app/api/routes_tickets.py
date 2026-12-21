@@ -74,6 +74,12 @@ async def import_ifs_tickets(
                 },
             )
 
+    all_refs = [r.reference for r in parsed_rows]
+    existing_by_ref = {
+        t.reference: t
+        for t in db.query(Ticket).options(selectinload(Ticket.logs)).filter(Ticket.reference.in_(all_refs)).all()
+    }
+
     imported_refs: set[str] = set()
     created_count = 0
     updated_count = 0
@@ -81,7 +87,7 @@ async def import_ifs_tickets(
 
     for row in parsed_rows:
         imported_refs.add(row.reference)
-        existing = db.query(Ticket).filter(Ticket.reference == row.reference).first()
+        existing = existing_by_ref.get(row.reference)
         if existing:
             # Update all imported ticket fields from the latest IFS export
             existing.date_time_logged = row.date_time_logged or existing.date_time_logged
@@ -192,6 +198,179 @@ async def import_ifs_tickets(
         missing_flagged_count=len(missing_tickets),
         missing_tickets=[TicketOut.model_validate(m) for m in missing_tickets],
     )
+
+
+class ParsedImportRowIn(BaseModel):
+    reference: str
+    date_time_logged: str = ""
+    priority: str = "3 - MODERATE"
+    affected_name: str = ""
+    item_name: str = ""
+    category: str = "INCIDENT"
+    status: str = "OPEN"
+    summary: str = ""
+    svd_assigned_name: str = ""
+    assigned_user_name: str = ""
+    time_at_location: str = ""
+    description: str = ""
+
+
+class BatchImportRequest(BaseModel):
+    filename: str = "upload.csv"
+    import_mode: str = Field(default="HISTORICAL_DUMP", pattern="^(SHIFT_START|HANDOVER_REFRESH|HISTORICAL_DUMP)$")
+    rows: list[ParsedImportRowIn]
+    record_history: bool = False
+    total_rows_overall: int = 0
+
+
+@router.post(
+    "/import/parse",
+    dependencies=[Depends(rate_limit_dependency("import"))],
+)
+async def parse_ifs_upload(
+    file: UploadFile = File(...),
+    import_mode: str = Form(default="HISTORICAL_DUMP"),
+):
+    raw_bytes = await file.read()
+    try:
+        parsed_rows = parse_ifs_file(file.filename or "upload.csv", raw_bytes)
+    except IFSImportValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": exc.message, "missing_columns": exc.missing_columns},
+        ) from exc
+
+    if import_mode != "HISTORICAL_DUMP" and len(parsed_rows) > 30:
+        closed_in_file = sum(1 for r in parsed_rows if r.status == "CLOSED")
+        if closed_in_file / len(parsed_rows) > 0.7:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": (
+                        f"Safety check blocked import: {closed_in_file} of {len(parsed_rows)} rows are CLOSED. "
+                        "This looks like a historical dump. Please import it under Knowledge Import."
+                    ),
+                    "missing_columns": [],
+                },
+            )
+
+    return {
+        "filename": file.filename or "upload.csv",
+        "total_rows": len(parsed_rows),
+        "rows": [
+            {
+                "reference": r.reference,
+                "date_time_logged": r.date_time_logged,
+                "priority": r.priority,
+                "affected_name": r.affected_name,
+                "item_name": r.item_name,
+                "category": r.category,
+                "status": r.status,
+                "summary": r.summary,
+                "svd_assigned_name": r.svd_assigned_name,
+                "assigned_user_name": r.assigned_user_name,
+                "time_at_location": r.time_at_location,
+                "description": r.description,
+            }
+            for r in parsed_rows
+        ],
+    }
+
+
+@router.post("/import/batch")
+def import_ifs_batch(
+    payload: BatchImportRequest,
+    db: Session = Depends(get_db),
+):
+    is_historical = payload.import_mode == "HISTORICAL_DUMP"
+    active_shift = get_or_create_active_shift(db) if not is_historical else None
+
+    all_refs = [r.reference.strip() for r in payload.rows if r.reference.strip()]
+    existing_by_ref = {
+        t.reference: t
+        for t in db.query(Ticket).options(selectinload(Ticket.logs)).filter(Ticket.reference.in_(all_refs)).all()
+    }
+
+    created_count = 0
+    updated_count = 0
+    touched: list[Ticket] = []
+
+    for row in payload.rows:
+        ref = row.reference.strip()
+        if not ref:
+            continue
+        existing = existing_by_ref.get(ref)
+        if existing:
+            existing.date_time_logged = row.date_time_logged or existing.date_time_logged
+            existing.priority = row.priority or existing.priority
+            existing.affected_name = row.affected_name or existing.affected_name
+            existing.item_name = row.item_name or existing.item_name
+            existing.category = row.category or existing.category
+            existing.status = row.status or existing.status
+            existing.summary = row.summary or existing.summary
+            existing.svd_assigned_name = row.svd_assigned_name or existing.svd_assigned_name
+            existing.assigned_user_name = row.assigned_user_name or existing.assigned_user_name
+            existing.time_at_location = row.time_at_location or existing.time_at_location
+            if row.description:
+                existing.description = row.description
+            if not is_historical:
+                existing.is_historical = False
+                existing.missing_from_latest_import = False
+                if active_shift:
+                    existing.last_seen_shift_id = active_shift.id
+            updated_count += 1
+            touched.append(existing)
+        else:
+            tk = Ticket(
+                reference=ref,
+                date_time_logged=row.date_time_logged,
+                priority=row.priority or "3 - MODERATE",
+                affected_name=row.affected_name,
+                item_name=row.item_name,
+                category=row.category or "INCIDENT",
+                status=(row.status or "OPEN").upper(),
+                summary=row.summary,
+                svd_assigned_name=row.svd_assigned_name,
+                assigned_user_name=row.assigned_user_name,
+                time_at_location=row.time_at_location,
+                description=row.description,
+                source="HISTORICAL_DUMP" if is_historical else "IFS_IMPORT",
+                is_historical=is_historical,
+                first_seen_shift_id=active_shift.id if active_shift else None,
+                last_seen_shift_id=active_shift.id if active_shift else None,
+            )
+            db.add(tk)
+            existing_by_ref[ref] = tk
+            created_count += 1
+            touched.append(tk)
+
+    db.flush()
+    seen_ids: set[int] = set()
+    unique_touched: list[Ticket] = []
+    for t in touched:
+        if t.id not in seen_ids:
+            seen_ids.add(t.id)
+            unique_touched.append(t)
+
+    indexed_count = index_tickets_batch(db, unique_touched)
+    if payload.record_history:
+        db.add(
+            TicketImportHistory(
+                filename=payload.filename,
+                import_mode=payload.import_mode,
+                shift_id=active_shift.id if active_shift else None,
+                total_rows=payload.total_rows_overall or len(payload.rows),
+                created_count=created_count,
+                updated_count=updated_count,
+                missing_flagged_count=0,
+            )
+        )
+    db.commit()
+    return {
+        "created_count": created_count,
+        "updated_count": updated_count,
+        "indexed_count": indexed_count,
+    }
 
 
 @router.get("", response_model=list[TicketOut])

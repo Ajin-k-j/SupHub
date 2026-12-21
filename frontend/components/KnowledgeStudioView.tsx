@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Sparkles, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SearchMode } from "@/lib/types";
 
@@ -20,6 +20,7 @@ export default function KnowledgeStudioView({
     open_tickets: number;
   } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number; phase: string } | null>(null);
   const [clustering, setClustering] = useState(false);
   const [catMode, setCatMode] = useState<SearchMode>("hybrid");
   const [simThreshold, setSimThreshold] = useState(0.7);
@@ -45,16 +46,43 @@ export default function KnowledgeStudioView({
     setUploading(true);
     setError(null);
     setStatusMsg(null);
+    setImportProgress({ done: 0, total: 1, phase: "Parsing export file..." });
     try {
-      const res = await api.importIfsFile(file, "HISTORICAL_DUMP");
+      const parsed = await api.parseIfsFile(file, "HISTORICAL_DUMP");
+      const total = parsed.total_rows;
+      const BATCH_SIZE = 25;
+      let totalCreated = 0;
+      let totalUpdated = 0;
+
+      for (let i = 0; i < total; i += BATCH_SIZE) {
+        const chunk = parsed.rows.slice(i, i + BATCH_SIZE);
+        const isLast = i + BATCH_SIZE >= total;
+        setImportProgress({
+          done: i,
+          total,
+          phase: `Importing & indexing tickets ${i + 1}–${Math.min(total, i + chunk.length)} of ${total}...`,
+        });
+        const res = await api.importIfsBatch({
+          filename: parsed.filename,
+          import_mode: "HISTORICAL_DUMP",
+          rows: chunk,
+          record_history: isLast,
+          total_rows_overall: total,
+        });
+        totalCreated += res.created_count;
+        totalUpdated += res.updated_count;
+      }
+
+      setImportProgress({ done: total, total, phase: "Complete" });
       setStatusMsg(
-        `Imported ${res.total_rows} historical tickets (${res.created_count} new, ${res.updated_count} updated) and indexed into local vector store.`
+        `Imported ${total} historical tickets (${totalCreated} new, ${totalUpdated} updated) and indexed into vector store.`
       );
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Historical dump import failed");
     } finally {
       setUploading(false);
+      setTimeout(() => setImportProgress(null), 1500);
       e.target.value = "";
     }
   };
@@ -137,6 +165,39 @@ export default function KnowledgeStudioView({
       {error && (
         <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
           {error}
+        </div>
+      )}
+      {importProgress && (
+        <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-blue-900">
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+              {importProgress.phase}
+            </span>
+            <span>
+              {importProgress.total > 0
+                ? `${Math.round((importProgress.done / importProgress.total) * 100)}%`
+                : "0%"}
+            </span>
+          </div>
+          <div className="w-full h-2 rounded-full bg-blue-100 overflow-hidden">
+            <div
+              className="h-full bg-blue-600 transition-all duration-300"
+              style={{
+                width: `${
+                  importProgress.total > 0
+                    ? Math.min(100, Math.round((importProgress.done / importProgress.total) * 100))
+                    : 10
+                }%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {clustering && (
+        <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-medium text-indigo-800 flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+          <span>Categorizing closed incidents (reusing stored vectors &amp; preserving locked categories)...</span>
         </div>
       )}
 

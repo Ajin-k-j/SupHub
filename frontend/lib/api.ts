@@ -109,6 +109,56 @@ export const api = {
     });
   },
 
+  parseIfsFile: (file: File, importMode: "SHIFT_START" | "HANDOVER_REFRESH" | "HISTORICAL_DUMP") => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("import_mode", importMode);
+    return request<{
+      filename: string;
+      total_rows: number;
+      rows: Array<Record<string, string>>;
+    }>("/api/tickets/import/parse", {
+      method: "POST",
+      body: fd,
+    });
+  },
+
+  importIfsBatch: (payload: {
+    filename: string;
+    import_mode: "SHIFT_START" | "HANDOVER_REFRESH" | "HISTORICAL_DUMP";
+    rows: Array<Record<string, string>>;
+    record_history?: boolean;
+    total_rows_overall?: number;
+  }) =>
+    request<{ created_count: number; updated_count: number; indexed_count: number }>(
+      "/api/tickets/import/batch",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  aiSuggestCategoryName: (cluster_label: string) =>
+    request<{ old_label: string; suggested_label: string }>("/api/sops/categories/ai-suggest-name", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cluster_label }),
+    }),
+
+  aiDraftSop: (cluster_label: string) =>
+    request<{
+      title: string;
+      domain_item: string;
+      cluster_label: string;
+      content: string;
+      source_ticket_refs: string[];
+    }>("/api/sops/ai-draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cluster_label }),
+    }),
+
   createManualTicket: (payload: {
     reference: string;
     priority: string;

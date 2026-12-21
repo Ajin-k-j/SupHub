@@ -64,7 +64,7 @@ export default function TicketDrawer({
   onUpdated,
   zIndexClass = "z-50",
 }: TicketDrawerProps) {
-  const { supAiOpen, supAiFullscreen } = useAppContext();
+  const { supAiOpen, setSupAiOpen, supAiFullscreen } = useAppContext();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [context, setContext] = useState<TicketContextResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -258,6 +258,13 @@ export default function TicketDrawer({
             </h2>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSupAiOpen(!supAiOpen)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-semibold hover:opacity-95"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Sup AI
+            </button>
             {ticket && (
               <button
                 onClick={() => setEditingTicket(!editingTicket)}

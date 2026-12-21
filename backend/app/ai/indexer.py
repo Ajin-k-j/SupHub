@@ -159,8 +159,24 @@ def index_tickets_batch(db: Session, tickets: list[Ticket]) -> int:
     if not tickets:
         return 0
 
+    from app.db.models import VectorChunk
+
     embedder = get_embedding_provider()
     store = get_vector_store(db)
+    t_ids = [t.id for t in tickets]
+
+    # Single batch query for existing content hashes (eliminates N+1 SELECTs)
+    existing_hashes = {
+        row[0]: (row[1], row[2], row[3])
+        for row in db.query(
+            VectorChunk.source_id,
+            VectorChunk.content_hash,
+            VectorChunk.embedding_model,
+            VectorChunk.embedding_pooling,
+        )
+        .filter(VectorChunk.doc_type == "ticket", VectorChunk.source_id.in_(t_ids))
+        .all()
+    }
 
     pending: list[tuple[Ticket, str, str]] = []
     for ticket in tickets:
@@ -168,14 +184,8 @@ def index_tickets_batch(db: Session, tickets: list[Ticket]) -> int:
         if not full_text:
             continue
         c_hash = compute_content_hash(full_text)
-        if store.has_matching_hash(
-            db,
-            doc_type="ticket",
-            source_id=ticket.id,
-            content_hash=c_hash,
-            embedding_model=embedder.model_name,
-            embedding_pooling=embedder.pooling,
-        ):
+        prev = existing_hashes.get(ticket.id)
+        if prev and prev == (c_hash, embedder.model_name, embedder.pooling):
             continue
         pending.append((ticket, full_text, c_hash))
 

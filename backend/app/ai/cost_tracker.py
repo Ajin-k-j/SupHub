@@ -62,23 +62,13 @@ def _default_pricing_rows() -> list[dict]:
     ]
 
 
-_pricing_seeded = False
-
-
 def seed_pricing_config(db: Session) -> None:
     """Idempotently seed default LLM & embedding pricing rows."""
-    global _pricing_seeded
-    if _pricing_seeded:
+    if db.query(ModelPricingConfig.id).first() is not None:
         return
-    existing = {row.model_id for row in db.query(ModelPricingConfig).all()}
-    added = False
     for item in _default_pricing_rows():
-        if item["model_id"] not in existing:
-            db.add(ModelPricingConfig(**item))
-            added = True
-    if added:
-        db.commit()
-    _pricing_seeded = True
+        db.add(ModelPricingConfig(**item))
+    db.commit()
 
 
 def _find_pricing(db: Session, model_id: str) -> ModelPricingConfig | None:
